@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "reports": [
+    {
+      "configType": "MSSConfig",
+      "archivePrefix": "mss",
+      "frameworkArchive": {
+        "kind": "maafw",
+        "scope": "specialty"
+      }
+    }
+  ]
+}
