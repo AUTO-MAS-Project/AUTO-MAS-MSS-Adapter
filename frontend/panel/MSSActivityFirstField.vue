@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { input } from './bridge'
+import { SwitchTile } from '@auto-mas/ui'
 
-defineProps<{ enabled: boolean; t: (key: string) => string }>()
+defineProps<{
+  enabled: boolean
+  disabled?: boolean
+  t: (key: string) => string
+}>()
 const emit = defineEmits<{ change: [enabled: boolean] }>()
 </script>
 
 <template>
-  <label class="switch-tile">
-    <input type="checkbox" :checked="enabled" @change="emit('change', input($event).checked)" />
-    {{ t('mss.activityFirst') }}
-  </label>
-  <p class="hint">{{ t('mss.activityFirstHint') }}</p>
+  <SwitchTile
+    :title="t('mss.activityFirst')"
+    :description="t('mss.activityFirstHint')"
+    :checked="enabled"
+    :disabled="disabled"
+    @change="(checked: boolean) => emit('change', checked)"
+  />
 </template>

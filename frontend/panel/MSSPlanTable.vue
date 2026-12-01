@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
-import { selection, usePanel } from './bridge'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { ReloadOutlined } from '@ant-design/icons-vue'
+import { SectionCard } from '@auto-mas/ui'
+import { usePanel, type HostPluginPanelContext } from './bridge'
 import MSSPlanCell from './MSSPlanCell.vue'
 import { difficultyLimit, fields, planGroups, type PlanContext, type PlanKey } from './planSlots'
 
-const panel = usePanel()
+const props = defineProps<{ panel: HostPluginPanelContext }>()
+const panel = usePanel(props.panel)
 const { config, disabled, error, report, t, working } = panel
+
 const context = shallowRef<PlanContext>()
 const contextPending = ref(false)
 let contextRevision = 0
-const view = ref('config')
+const view = ref<'config' | 'simple'>('config')
 const groups = computed(() => (context.value ? planGroups(context.value) : []))
 const rows = computed(() => (view.value === 'config' ? fields : groups.value))
 const columns = computed(() => (view.value === 'config' ? groups.value : fields))
@@ -45,15 +49,21 @@ async function reload() {
   }
 }
 
-async function initialize() {
-  if (!panel.target.value) await panel.initialize()
-  await reload()
-}
+onMounted(() => void panel.run(reload))
 
-onMounted(() => void panel.run(initialize))
-watch(config, (_next, previous) => {
-  if (Object.keys(previous).length) void reload().catch(report)
+watch(
+  () => [config.value.Info?.Mode, config.value.Info?.RotateDays],
+  (_next, previous) => {
+    if (previous[0] !== undefined || previous[1] !== undefined) {
+      void reload().catch(report)
+    }
+  }
+)
+
+const stopReloadListener = props.panel.onConfigReloaded(() => {
+  void reload().catch(report)
 })
+onBeforeUnmount(() => stopReloadListener())
 
 function edit(group: string, patch: Partial<PlanKey>) {
   return panel.run(() => panel.saveField(group, 'Key', { ...slotValue(group), ...patch }))
@@ -69,75 +79,131 @@ function groupFor(row: string, column: string) {
 </script>
 
 <template>
-  <p v-if="working" role="status">{{ t('working') }}</p>
-  <div v-if="error" class="actions">
-    <p role="alert" class="field-error">{{ error }}</p>
-    <button type="button" :disabled="working" @click="panel.run(initialize)">
-      {{ t('refreshPreview') }}
-    </button>
-  </div>
-  <fieldset v-if="context" :disabled="disabled || contextPending" class="stack">
-    <label class="plan-view">
-      {{ t('plan.view') }}
-      <select :value="view" @change="view = selection($event).value">
-        <option value="config">{{ t('plan.config') }}</option>
-        <option value="simple">{{ t('plan.simple') }}</option>
-      </select>
-    </label>
-    <div class="plan-scroll" role="region" :aria-label="t('plan.config')" tabindex="0">
-      <table class="plan-table">
-        <thead>
-          <tr>
-            <th scope="col">{{ t(view === 'config' ? 'plan.field' : 'plan.time') }}</th>
-            <th v-for="column in columns" :key="column" scope="col">
-              {{ view === 'config' ? groupLabel(column) : t('plan.' + column) }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row">
-            <th scope="row">{{ view === 'config' ? t('plan.' + row) : groupLabel(row) }}</th>
-            <td v-for="column in columns" :key="column">
-              <MSSPlanCell
-                :field="fieldFor(row, column)"
-                :slot-value="slotValue(groupFor(row, column))"
-                :stages="context.stages"
-                :label="`${groupLabel(groupFor(row, column))} · ${t('plan.' + fieldFor(row, column))}`"
-                :disabled="!canEdit(groupFor(row, column))"
-                @change="edit(groupFor(row, column), $event)"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </fieldset>
+  <a-form layout="vertical" class="mss-panel">
+    <a-alert
+      v-if="error"
+      type="error"
+      show-icon
+      closable
+      :message="error"
+      @close="error = ''"
+    >
+      <template #action>
+        <a-button size="small" :disabled="working" @click="panel.run(reload)">
+          {{ t('refreshPreview') }}
+        </a-button>
+      </template>
+    </a-alert>
+
+    <SectionCard variant="plain" :title="t('mss.planMode')">
+      <template #actions>
+        <a-space wrap>
+          <a-radio-group
+            v-model:value="view"
+            button-style="solid"
+            size="small"
+            :disabled="disabled || contextPending"
+          >
+            <a-radio-button value="config">{{ t('plan.config') }}</a-radio-button>
+            <a-radio-button value="simple">{{ t('plan.simple') }}</a-radio-button>
+          </a-radio-group>
+          <a-button
+            size="small"
+            :disabled="disabled || contextPending"
+            :loading="working || contextPending"
+            @click="panel.run(reload)"
+          >
+            <template #icon><ReloadOutlined /></template>
+            {{ t('refreshPreview') }}
+          </a-button>
+        </a-space>
+      </template>
+
+      <a-spin v-if="!context && contextPending" />
+
+      <div
+        v-else-if="context"
+        class="mss-plan-scroll"
+        role="region"
+        :aria-label="t('plan.config')"
+        tabindex="0"
+      >
+        <table class="mss-plan-table">
+          <thead>
+            <tr>
+              <th scope="col">{{ t(view === 'config' ? 'plan.field' : 'plan.time') }}</th>
+              <th v-for="column in columns" :key="column" scope="col">
+                {{ view === 'config' ? groupLabel(column) : t('plan.' + column) }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in rows" :key="row">
+              <th scope="row">{{ view === 'config' ? t('plan.' + row) : groupLabel(row) }}</th>
+              <td v-for="column in columns" :key="column">
+                <MSSPlanCell
+                  :field="fieldFor(row, column)"
+                  :slot-value="slotValue(groupFor(row, column))"
+                  :stages="context.stages"
+                  :label="`${groupLabel(groupFor(row, column))} · ${t('plan.' + fieldFor(row, column))}`"
+                  :disabled="disabled || contextPending || !canEdit(groupFor(row, column))"
+                  @change="edit(groupFor(row, column), $event)"
+                />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </SectionCard>
+  </a-form>
 </template>
 
 <style scoped>
-.plan-view {
-  max-width: 220px;
-}
-
-.plan-scroll {
+.mss-plan-scroll {
   overflow-x: auto;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 8px;
+  background: var(--ant-color-bg-container);
 }
 
-.plan-table {
+.mss-plan-table {
   width: 100%;
   border-collapse: collapse;
 }
 
-.plan-table :is(th, td) {
-  min-width: 110px;
-  padding: 6px 8px;
-  border: 1px solid var(--mas-border, GrayText);
+.mss-plan-table :is(th, td) {
+  min-width: 120px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+  border-right: 1px solid var(--ant-color-border-secondary);
   text-align: center;
+  vertical-align: middle;
 }
 
-.plan-table th:first-child {
+.mss-plan-table :is(th, td):last-child {
+  border-right: none;
+}
+
+.mss-plan-table tbody tr:last-child :is(th, td) {
+  border-bottom: none;
+}
+
+.mss-plan-table thead th {
+  background: var(--ant-color-fill-quaternary);
+  color: var(--ant-color-text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mss-plan-table th:first-child {
   position: sticky;
   left: 0;
-  background: var(--mas-bg-base, Canvas);
+  z-index: 1;
+  background: var(--ant-color-fill-quaternary);
+  color: var(--ant-color-text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 </style>
