@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 from auto_mas_core import (
-    CollectionChangeEvent,
     Config,
     ScriptAdapterPlugin,
     ScriptTypeDecl,
@@ -20,7 +19,7 @@ from auto_mas_core import (
 )
 from auto_mas_core.host.utils import get_logger
 from fastapi import APIRouter
-from maafw_adapter_kit.config_signals import bind_config_signals
+from maafw_adapter_kit.config_signals import bind_config_signals, require_config_signals
 from maafw_adapter_kit.owner_entry import OwnerServiceMixin, owner_provides
 from maafw_adapter_kit.services import (
     PROJECT_OWNER_REGISTER,
@@ -44,10 +43,8 @@ _builtin = Config.ScriptConfig.entry_types.get("MSSConfig")
 if _builtin is not None and _builtin.__module__.startswith("app."):
     raise ImportError("当前 AUTO-MAS 仍内置 MFW / M9A / MSS，请换到让位分支")
 
-# 托管生命周期钩子、按配置判定游戏类型与桌面分身是 SDK 后补的出口；旧宿主上钩子不会被调用（新账号没有默认
-# 队列、保存时任务快照里的密码不加密），所以没有就拒绝加载。
-if not hasattr(CollectionChangeEvent, "add_arguments"):
-    raise ImportError("当前 AUTO-MAS 缺少带复制来源的配置集合信号，请升级 AUTO-MAS")
+# 旧宿主缺少这组能力时无法补默认队列，也无法安全保存账号快照。
+require_config_signals()
 
 
 router = APIRouter()
