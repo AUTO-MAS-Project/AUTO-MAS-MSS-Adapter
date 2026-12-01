@@ -24,7 +24,7 @@ import warnings
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path as NativePath
-from typing import Annotated, Any, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Literal, Self
 from uuid import UUID
 
 from auto_mas_core import (
@@ -34,6 +34,7 @@ from auto_mas_core import (
     PluginBlock,
     ScriptEntry,
     UserEntry,
+    config_manager,
 )
 from auto_mas_core.host.config import (
     ConfigCollection,
@@ -142,7 +143,11 @@ class MSSPlanConfig(WeeklyKeyPlan):
         DeclarativeBlock(("Info",)),
         PluginBlock(
             "plan",
-            fallback_groups=("ALL", *calendar.day_name, *(f"Day{i}" for i in range(1, 32))),
+            fallback_groups=(
+                "ALL",
+                *calendar.day_name,
+                *(f"Day{i}" for i in range(1, 32)),
+            ),
         ),
     )
 
@@ -436,10 +441,51 @@ class MSSUserConfig(UserEntry):
         """向宿主提供账号启用状态（``Info.Status``）。"""
         return self.Info.Status
 
+    # ---------------------------------------------------------------------------
+    # 托管
+    # ---------------------------------------------------------------------------
 
-# ---------------------------------------------------------------------------
-# 托管
-# ---------------------------------------------------------------------------
+    async def update(self, other: Self, *, check_visibility: bool = True) -> None:
+        """整理并加密明确提交的任务快照，再原子写回账号配置。"""
+        if not check_visibility or "TaskSnapshot" not in other.Task.model_fields_set:
+            await super().update(other, check_visibility=check_visibility)
+            return
+
+        from maafw_adapter_kit.config_signals import account_patch
+        from maafw_adapter_kit.user_update import (
+            prepare_user_update as prepare_snapshot,
+        )
+
+        users = self.parent
+        script = users.parent if users is not None else None
+        if not isinstance(script, MSSConfig):
+            raise ValueError("找不到账号所属托管")
+        data = account_patch(other)
+        old_snapshot = self.Task.TaskSnapshot
+        source = (
+            script.Info.Path,
+            script.Embedded.ImportedAt,
+            script.Info.Controller,
+            script.Info.Resource,
+        )
+        await prepare_snapshot(script, self, data=data)
+        async with config_manager.transaction():
+            if (
+                self.deleted
+                or script.deleted
+                or self.Task.TaskSnapshot != old_snapshot
+                or source
+                != (
+                    script.Info.Path,
+                    script.Embedded.ImportedAt,
+                    script.Info.Controller,
+                    script.Info.Resource,
+                )
+            ):
+                raise ValueError("项目或账号任务已变化，请刷新后重试")
+            await super().update(
+                type(self).model_validate(data), check_visibility=check_visibility
+            )
 
 
 class MSSConfig(ScriptEntry):
@@ -452,7 +498,9 @@ class MSSConfig(ScriptEntry):
 
     related_config: ClassVar = {}
     ui_blocks = (
-        PluginBlock("script", fallback_groups=("Info", "Embedded", "Device", "Game", "Run")),
+        PluginBlock(
+            "script", fallback_groups=("Info", "Embedded", "Device", "Game", "Run")
+        ),
         HostBlock("game_binding"),
         DeclarativeBlock(("Update",)),
     )
