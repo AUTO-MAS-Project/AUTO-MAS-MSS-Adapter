@@ -1,81 +1,146 @@
-#app,
-.stack {
-  display: grid;
-  gap: 12px;
+.mss-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.actions,
-.checks,
-.queue-row {
+.mss-panel .ant-form-item {
+  margin-bottom: 16px;
+}
+
+/* 对齐 v5.10.0-beta.1：避免 SectionCard 默认 12px 压扁 large 控件与多选标签 */
+.mss-panel :is(.ant-select-lg, .ant-input-lg, .ant-input-number-lg, .ant-btn-lg) {
+  font-size: 14px;
+}
+
+.mss-panel .ant-input-number-lg {
+  border-radius: 8px;
+}
+
+.mss-form-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ant-color-text);
+}
+
+.mss-help-icon {
+  color: var(--ant-color-text-tertiary);
+  font-size: 14px;
+}
+
+/* v5.10.0-beta.1 路径/摘要统一边框拼接控件 */
+.mss-path-group {
+  display: flex !important;
+  width: 100%;
+  border: 1px solid var(--ant-color-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.mss-path-group .ant-input,
+.mss-path-group .ant-input-affix-wrapper {
+  flex: 1;
+  min-width: 0;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.mss-path-btn {
+  flex: 0 0 auto;
+  border: none !important;
+  border-left: 1px solid var(--ant-color-border-secondary) !important;
+  border-radius: 0 !important;
+  background: var(--ant-color-primary-bg) !important;
+  color: var(--ant-color-primary) !important;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mss-path-btn:disabled,
+.mss-path-btn.ant-btn-disabled {
+  background: var(--ant-color-fill-tertiary) !important;
+  color: var(--ant-color-text-disabled) !important;
+  cursor: not-allowed;
+}
+
+.mss-guide-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 480px;
+  margin: 8px auto 12px;
+  padding: 28px 24px;
+  border: 1px dashed var(--ant-color-border);
+  border-radius: 8px;
+  background: var(--ant-color-fill-quaternary);
+  text-align: center;
+}
+
+.mss-guide-icon {
+  color: var(--ant-color-primary);
+  font-size: 48px;
+}
+
+.mss-guide-card h4 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ant-color-text);
+}
+
+.mss-guide-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ant-color-text-secondary);
+}
+
+.mss-project-summary {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 6px 0 14px;
 }
 
-.queue-row > strong,
-.actions > input {
-  flex: 1;
-  min-width: 8rem;
-}
-
-.queue-row > strong {
-  overflow-wrap: anywhere;
-}
-
-.checks > label {
-  display: flex;
+.mss-inline-switch {
+  display: inline-flex;
   align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.mss-project-head {
+  display: flex;
+  flex-direction: column;
   gap: 4px;
-  font-weight: 400;
+  min-width: 0;
 }
 
-button {
-  min-height: 32px;
-  padding: 4px 10px;
-  border: 1px solid var(--mas-border, GrayText);
-  border-radius: var(--mas-radius, 6px);
-  color: inherit;
-  background: var(--mas-bg-elevated, Canvas);
-  font: inherit;
-  cursor: pointer;
+.mss-project-title-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
 }
 
-button:disabled {
-  opacity: 0.55;
-  cursor: default;
+.mss-project-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ant-color-text);
 }
 
-summary {
-  cursor: pointer;
-  font-weight: 600;
+.mss-project-subtitle {
+  font-size: 13px;
+  color: var(--ant-color-text-tertiary);
 }
 
-details > .stack,
-details > .grid {
-  margin-block-start: 12px;
-}
-
-p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-ol {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding-inline-start: 24px;
-}
-
-.task-select > select {
-  flex: 1;
-  min-width: 12rem;
-}
-
-.queue-editor {
-  margin-block-start: 8px;
-  padding: 12px;
-  border: 1px solid var(--mas-border, GrayText);
-  border-radius: var(--mas-radius, 6px);
+.mss-project-stats {
+  font-size: 12px;
+  color: var(--ant-color-text-secondary);
 }

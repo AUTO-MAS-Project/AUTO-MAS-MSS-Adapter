@@ -3,7 +3,11 @@ defineProps<{ controllerType?: string; t: (key: string) => string }>()
 </script>
 
 <template>
-  <p v-if="controllerType && controllerType !== 'Win32'" role="alert" class="field-error">
-    {{ t('mss.controllerHint') }}
-  </p>
+  <a-alert
+    v-if="controllerType && controllerType !== 'Win32'"
+    type="warning"
+    show-icon
+    :message="t('mss.controllerHint')"
+    style="margin-bottom: 16px"
+  />
 </template>

@@ -1,6 +1,5 @@
-"""验证MSS 的编辑块、宿主沙箱和 wheel 分发。"""
+"""验证MSS 的编辑块、原生前端产物挂载和 wheel 分发。"""
 
-from html.parser import HTMLParser
 from pathlib import Path
 from shutil import copy2, copytree
 from tempfile import TemporaryDirectory
@@ -8,7 +7,7 @@ from zipfile import ZipFile
 
 import pytest
 from app.api import plan_router, plugin_router, scripts_router
-from app.api._config_editors import config_detail_ui
+from app.api._config_editors import config_editor_context
 from app.config import ConfigCollection, config_manager
 from app.core import Config, Plugin
 from app.core.i18n import I18nManager
@@ -28,32 +27,8 @@ from mss_adapter.plugin import Plugin as Adapter
 NAME = "mss_adapter"
 SOURCE = Path(__file__).resolve().parents[1]
 PACKAGE = Path(mss_adapter.__file__).resolve().parent
-ASSETS = {
-    "script-src": ["_host/panel-sdk.js", "assets/main.js"],
-    "style-src": ["_host/panel-base.css", "assets/main.css"],
-}
 PAGES = {"script", "user", "plan"}
 LOCALES = ("zh-CN", "en-US", "ja-JP")
-
-
-class PanelAssets(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.files = {"script-src": [], "style-src": []}
-
-    def handle_starttag(self, tag, attrs):
-        fields = dict(attrs)
-        assert tag != "style"
-        assert not any(name == "style" or name.startswith("on") for name in fields)
-        if tag == "script":
-            assert fields.get("type") != "module" and "crossorigin" not in fields
-            assert fields["src"].startswith("./")
-            if fields["src"] != "./_host/panel-sdk.js":
-                assert "defer" in fields
-            self.files["script-src"].append(fields["src"][2:])
-        if tag == "link" and fields.get("rel") == "stylesheet":
-            assert fields["href"].startswith("./")
-            self.files["style-src"].append(fields["href"][2:])
 
 
 async def mount_frontend(monkeypatch):
@@ -101,39 +76,29 @@ async def mount_frontend(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_built_panels_served_under_host_csp(monkeypatch, tmp_path):
+async def test_built_panels_served_for_native_mount(monkeypatch, tmp_path):
     app, frontend = await mount_frontend(monkeypatch)
     root = f"/api/plugin/{NAME}/ui/{frontend.revision}"
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
         for page in sorted(PAGES):
-            response = await client.get(f"{root}/{page}.html")
-            assert response.status_code == 200
-            policy = dict(
-                directive.split(" ", 1)
-                for directive in response.headers["Content-Security-Policy"].split("; ")
-            )
-            assert policy["default-src"] == "'none'"
-            assert policy["sandbox"] == "allow-scripts allow-forms"
-            assert all(
-                source.startswith(f"http://test{root}/")
-                for source in policy["connect-src"].split()
-            )
-            assets = PanelAssets()
-            assets.feed(response.text)
-            assert assets.files == ASSETS
-            for directive, mime in (
-                ("script-src", "text/javascript"),
-                ("style-src", "text/css"),
-            ):
-                assert "'unsafe-inline'" not in policy[directive].split()
-                for path in assets.files[directive]:
-                    target = f"http://test{root}/{path}"
-                    assert target in policy[directive].split()
-                    asset = await client.get(target)
-                    assert asset.status_code == 200
-                    assert asset.headers["Content-Type"].startswith(mime)
+            page_info = frontend.pages[page]["web"]
+            assert page_info.panelApi == 2
+            assert page_info.entry == f"{page}.js"
+            assert page_info.styles == [f"{page}.css"]
+
+            js_resp = await client.get(f"{root}/{page}.js")
+            assert js_resp.status_code == 200
+            assert js_resp.headers["Content-Type"].startswith("text/javascript")
+            assert js_resp.headers["X-Content-Type-Options"] == "nosniff"
+            assert "__AUTO_MAS_PLUGIN_MODULE__" in js_resp.text
+            assert "__AUTO_MAS_HOST__" in js_resp.text
+
+            css_resp = await client.get(f"{root}/{page}.css")
+            assert css_resp.status_code == 200
+            assert css_resp.headers["Content-Type"].startswith("text/css")
+            assert css_resp.headers["X-Content-Type-Options"] == "nosniff"
 
     for filename in ("zh_CN.json", "en.json", "ja.json"):
         (tmp_path / filename).write_text('{"core.test": "host"}', encoding="utf-8")
@@ -157,8 +122,7 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, tmp_path):
     user_id = str(user_uid)
     plan_uid, plan = await Config.add_plan("MSSPlanConfig")
     plan_id = str(plan_uid)
-    _, plan_docs = await Config.get_plan(plan_id)
-    plan_ui = config_detail_ui(plan, plan_docs)
+    plan_ui = config_editor_context(plan)
     plan_mount = frontend.surface_mount(name=NAME, page="plan")
     assert plan_ui.frontendSurfaces["plan"] == plan_mount
     assert plan_ui.blocks == [
@@ -179,12 +143,8 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, tmp_path):
             mount=plan_mount,
         ),
     ]
-    assert any(
-        hint["field"] == "Key" and hint["editable"] for hint in plan_ui.hints["ALL"]
-    )
 
-    _, script_docs = await Config.get_script(script_id)
-    assert config_detail_ui(script, script_docs).blocks == [
+    assert config_editor_context(script).blocks == [
         PluginBlockOut(
             pageId="script",
             fallbackGroups=["Info", "Embedded", "Device", "Game", "Run"],
@@ -193,8 +153,7 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, tmp_path):
         HostBlockOut(name="game_binding"),
         DeclarativeBlockOut(groups=["Update"]),
     ]
-    _, user_docs = await Config.get_user(script_id, user_id)
-    ui = config_detail_ui(user, user_docs)
+    ui = config_editor_context(user)
     assert ui.blocks == [
         HostBlockOut(name="config_restore"),
         DeclarativeBlockOut(groups=["Info"]),
@@ -314,12 +273,9 @@ def test_wheel_contains_ui_and_locales(monkeypatch):
             wheel = root / build_wheel(str(root))
         with ZipFile(wheel) as archive:
             required = {
-                *(
-                    f"{NAME}/ui/{entry}"
-                    for entry in ("manifest.json", *(f"{page}.html" for page in PAGES))
-                ),
-                f"{NAME}/ui/assets/main.js",
-                f"{NAME}/ui/assets/main.css",
+                f"{NAME}/ui/manifest.json",
+                *(f"{NAME}/ui/{page}.js" for page in PAGES),
+                *(f"{NAME}/ui/{page}.css" for page in PAGES),
                 *(f"{NAME}/i18n/{locale}.json" for locale in LOCALES),
             }
             assets = {
