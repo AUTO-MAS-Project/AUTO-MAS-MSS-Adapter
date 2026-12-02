@@ -1,0 +1,53 @@
+<template>
+  <button
+    type="button"
+    class="task-row global-options-row"
+    :class="{ 'task-row-selected': selected }"
+    :aria-pressed="selected"
+    @click="emit('select')"
+  >
+    <ControlOutlined class="global-options-icon" aria-hidden="true" />
+    <div class="task-main">
+      <span class="task-title">{{ t('globalOptions') }}</span>
+    </div>
+  </button>
+</template>
+
+<script setup lang="ts">
+import type { Panel } from '../../shared/bridge'
+import { ControlOutlined } from '@ant-design/icons-vue'
+
+defineProps<{
+  t: Panel['t']
+  selected: boolean
+}>()
+
+const emit = defineEmits<{
+  select: []
+}>()
+
+</script>
+
+<style scoped src="./maafwQueueRow.css"></style>
+
+<style scoped>
+/* 与任务行同高：任务行尾有 32px 高的灯与上下移，这里没有，用最小高度补齐 */
+.global-options-row {
+  flex: none;
+  justify-content: flex-start;
+  min-height: 57px;
+  background: var(--ant-color-fill-quaternary);
+}
+
+.global-options-row.task-row-selected {
+  background: var(--ant-color-primary-bg);
+}
+
+/* 占在任务行拖拽手柄的位置上，标题与任务标题大致对齐 */
+.global-options-icon {
+  flex: 0 0 auto;
+  padding: 4px;
+  color: var(--ant-color-text-secondary);
+  font-size: 16px;
+}
+</style>

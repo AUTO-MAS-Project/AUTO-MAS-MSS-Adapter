@@ -23,5 +23,9 @@
       }
     }
   },
-  "bindings": [{ "surface": "plan", "planType": "MSSPlanConfig", "page": "plan" }]
+  "bindings": [
+    { "surface": "script", "scriptType": "MSS", "page": "script" },
+    { "surface": "user", "scriptType": "MSS", "page": "user" },
+    { "surface": "plan", "planType": "MSSPlanConfig", "page": "plan" }
+  ]
 }
