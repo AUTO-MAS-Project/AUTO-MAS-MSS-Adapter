@@ -6,7 +6,7 @@
 
 规则 L：本模块和它顶层的整条导入链里不出现别的插件包（三块积木、另两个专项）。三块服务插件只经服务调
 （``services.SLOT``：启用时绑宿主给的解析器、停用时解）；属主是专项共用库的新形 ``ConfigOwner``（``owner.OWNER``），
-经项目服务的 ``owner_register`` 登记；托管生命周期钩子与按配置的判定在 ``hooks`` 里。
+经项目服务的 ``owner_register`` 登记。共用库绑定配置集合信号，``hooks`` 判定游戏类型和桌面分身能力。
 """
 
 from __future__ import annotations

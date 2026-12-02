@@ -12,7 +12,6 @@ from app.config import ConfigCollection, config_manager
 from app.core import Config, Plugin
 from app.core.i18n import I18nManager
 from app.models.config import PluginRecord, PluginRegistryCollection
-from app.models.schema import DeclarativeBlockOut, HostBlockOut, PluginBlockOut
 from app.plugin.calls import CallGate
 from app.plugin.frontend import MountedFrontend
 from app.plugin.http import HttpRegistry
@@ -57,12 +56,18 @@ async def mount_frontend(monkeypatch):
 
     gate = CallGate()
     monkeypatch.setitem(Plugin._calls, record.uid, gate)
-    frontend = MountedFrontend.load(
-        PACKAGE, NAME, "MSS", "MSSPlanConfig", gate, block_pages=PAGES
-    )
+    frontend = MountedFrontend.load(PACKAGE, NAME, "MSS", "MSSPlanConfig", gate)
     assert frontend is not None
     assert frontend.diagnostics == []
-    assert frontend.block_pages == PAGES
+    assert frontend.block_pages == frozenset()
+    assert [
+        (item.surface, item.scriptType, item.planType, item.page)
+        for item in frontend.bindings
+    ] == [
+        ("script", "MSS", None, "script"),
+        ("user", "MSS", None, "user"),
+        ("plan", None, "MSSPlanConfig", "plan"),
+    ]
 
     app = FastAPI()
     app.include_router(plugin_router)
@@ -123,48 +128,20 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, tmp_path):
     plan_uid, plan = await Config.add_plan("MSSPlanConfig")
     plan_id = str(plan_uid)
     plan_ui = config_editor_context(plan)
-    plan_mount = frontend.surface_mount(name=NAME, page="plan")
-    assert plan_ui.frontendSurfaces["plan"] == plan_mount
-    assert plan_ui.blocks == [
-        DeclarativeBlockOut(groups=["Info"]),
-        PluginBlockOut(
-            pageId="plan",
-            fallbackGroups=[
-                "ALL",
-                "Monday",
-                "Tuesday",
-                "Wednesday",
-                "Thursday",
-                "Friday",
-                "Saturday",
-                "Sunday",
-                *(f"Day{i}" for i in range(1, 32)),
-            ],
-            mount=plan_mount,
-        ),
-    ]
+    assert plan_ui.blocks is None
+    assert plan_ui.frontendSurfaces["plan"] == frontend.surface_mount(
+        name=NAME, page="plan"
+    )
 
-    assert config_editor_context(script).blocks == [
-        PluginBlockOut(
-            pageId="script",
-            fallbackGroups=["Info", "Embedded", "Device", "Game", "Run"],
-            mount=frontend.surface_mount(name=NAME, page="script"),
-        ),
-        HostBlockOut(name="game_binding"),
-        DeclarativeBlockOut(groups=["Update"]),
-    ]
+    script_ui = config_editor_context(script)
+    assert script_ui.blocks is None
+    assert script_ui.frontendSurfaces["script"] == frontend.surface_mount(
+        name=NAME, page="script"
+    )
+
     ui = config_editor_context(user)
-    assert ui.blocks == [
-        HostBlockOut(name="config_restore"),
-        DeclarativeBlockOut(groups=["Info"]),
-        PluginBlockOut(
-            pageId="user",
-            fallbackGroups=["Task", "Device"],
-            mount=frontend.surface_mount(name=NAME, page="user"),
-        ),
-        DeclarativeBlockOut(groups=["Notify"]),
-        HostBlockOut(name="webhooks"),
-    ]
+    assert ui.blocks is None
+    assert ui.frontendSurfaces["user"] == frontend.surface_mount(name=NAME, page="user")
     assert [(pool.key, pool.kind) for pool in ui.backupTargets] == [
         ("mas", "user"),
         ("native", "script"),
