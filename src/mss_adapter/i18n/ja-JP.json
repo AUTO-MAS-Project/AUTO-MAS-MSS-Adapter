@@ -237,6 +237,7 @@
   "plugins.mss_adapter.panel.plan.Saturday": "土",
   "plugins.mss_adapter.panel.plan.Sunday": "日",
   "plugins.mss_adapter.panel.plan.day": "ローテーション日",
+  "plugins.mss_adapter.user.config.Info.Tag.label": "アカウントタグ",
   "plugins.mss_adapter.config.user.Info.PlanMode.label": "プラン",
   "plugins.mss_adapter.config.user.Info.IfActivityFirst.label": "イベント期間中は「イベントクイックバトル」を自動で追加"
 }
