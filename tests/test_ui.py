@@ -177,11 +177,10 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, tmp_path):
         response = await client.put(
             f"{user_url}/flavor",
             headers=headers,
-            json={"planMode": plan_id, "activityFirst": False},
+            json={"planMode": plan_id},
         )
         assert response.status_code == 200, response.text
         assert user.Info.PlanMode == plan_uid
-        assert user.Info.IfActivityFirst is False
         templates = script.Task.Templates
         response = await client.put(
             f"{user_url}/templates",
@@ -196,11 +195,15 @@ async def test_editor_blocks_and_scoped_routes(monkeypatch, tmp_path):
             json={
                 "scriptId": script_id,
                 "userId": user_id,
-                "data": {"Device": {"AdbAddress": "127.0.0.1:5555"}},
+                "data": {
+                    "Device": {"AdbAddress": "127.0.0.1:5555"},
+                    "Info": {"IfActivityFirst": False},
+                },
             },
         )
         assert response.status_code == response.json()["code"] == 200, response.text
         assert user.Device.AdbAddress == "127.0.0.1:5555"
+        assert user.Info.IfActivityFirst is False
         backup = await Config.ensure_config_backup(script_id, user_id, "mas")
         assert backup["created"]
         preview = await Config.get_config_backup_preview(

@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import type { PluginPanelContext } from '@auto-mas/host'
+import { useOperationFeedback } from '../../shared/operationFeedback'
+import { panelTranslator } from '../../shared/translatePanel'
 import { computed, ref } from 'vue'
 import { NoData } from '@auto-mas/ui'
 import MaaFWDescriptionView from './MaaFWDescriptionView.vue'
 import MaaFWOptionCaseLabel from './MaaFWOptionCaseLabel.vue'
 import MaaFWOptionNotes from './MaaFWOptionNotes.vue'
 import { queueImageUrl } from './queueImageUrl'
-import type { Panel } from '../../shared/bridge'
 import { isCheckboxCaseLocked } from './maafwOptionConstraints'
 import {
   activeMaaFWNestedOptionGroups,
@@ -26,7 +28,7 @@ import type { MaaFWOptionInfo, MaaFWOptionInputInfo, MaaFWTaskOptionValue } from
 
 type Values = Record<string, MaaFWTaskOptionValue>
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   options: readonly MaaFWOptionInfo[]
   names: readonly string[]
   controller: string
@@ -38,7 +40,8 @@ const props = defineProps<{
 }>()
 
 const { panel } = props
-const { t } = panel
+const { run, disabled } = useOperationFeedback()
+const t = panelTranslator(panel)
 const searchQuery = ref('')
 const inputDrafts = ref<Record<string, string>>({})
 const passwordDrafts = ref<Record<string, string>>({})
@@ -85,7 +88,7 @@ function saveValue(option: MaaFWOptionInfo, value: MaaFWTaskOptionValue) {
 function changeCheckboxGroup(option: MaaFWOptionInfo, selected: unknown) {
   const next = Array.isArray(selected) ? selected.map(String) : []
   const ordered = option.cases.filter(item => next.includes(item.name)).map(item => item.name)
-  return panel.run(() => saveValue(option, ordered))
+  return run(() => saveValue(option, ordered))
 }
 
 function draftKey(optionName: string, fieldName: string) {
@@ -133,7 +136,7 @@ function commitTextField(option: MaaFWOptionInfo, field: MaaFWOptionInputInfo) {
     clearTextDraft(option, field)
     return
   }
-  return panel.run(async () => {
+  return run(async () => {
     await saveField(option, field, draft)
     clearTextDraft(option, field)
   })
@@ -143,7 +146,7 @@ function commitPasswordField(option: MaaFWOptionInfo, field: MaaFWOptionInputInf
   const key = draftKey(option.name, field.name)
   const draft = passwordDrafts.value[key]
   if (!draft) return
-  return panel.run(async () => {
+  return run(async () => {
     await saveField(option, field, draft)
     const next = { ...passwordDrafts.value }
     delete next[key]
@@ -152,13 +155,13 @@ function commitPasswordField(option: MaaFWOptionInfo, field: MaaFWOptionInputInf
 }
 
 function pick(option: MaaFWOptionInfo, field: MaaFWOptionInputInfo) {
-  return panel.run(async () => {
+  return run(async () => {
     const mode = maafwInputPathKind(field)
     if (!mode) return
-    const path = await panel.pickPath(
-      mode === 'directory' ? 'folder' : 'file',
-      fieldValue(option, field)
-    )
+    const { path } = await panel.pickPath({
+      mode: mode === 'directory' ? 'folder' : 'file',
+      defaultPath: fieldValue(option, field),
+    })
     if (path) {
       await saveField(option, field, path)
       clearTextDraft(option, field)
@@ -200,11 +203,11 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
         <a-radio-group
           v-if="option.type === 'switch'"
           :value="resolveMaaFWChoiceValue(option, values[option.name])"
-          :disabled="panel.disabled.value"
+          :disabled="disabled"
           class="mss-option-radio-group"
           @change="
             (e: { target: { value: string } }) =>
-              panel.run(() => saveValue(option, e.target.value))
+              run(() => saveValue(option, e.target.value))
           "
         >
           <a-radio v-for="item in option.cases" :key="item.name" :value="item.name">
@@ -215,10 +218,10 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
         <a-select
           v-else-if="isMaaFWChoiceOption(option)"
           :value="resolveMaaFWChoiceValue(option, values[option.name])"
-          :disabled="panel.disabled.value"
+          :disabled="disabled"
           style="width: 100%"
           :placeholder="t('pleaseChoose')"
-          @change="(val: unknown) => panel.run(() => saveValue(option, String(val ?? '')))"
+          @change="(val: unknown) => run(() => saveValue(option, String(val ?? '')))"
         >
           <a-select-option v-for="item in option.cases" :key="item.name" :value="item.name">
             <MaaFWOptionCaseLabel :case-item="item" :base-path="basePath" />
@@ -228,7 +231,7 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
         <template v-else-if="option.type === 'checkbox'">
           <a-checkbox-group
             :value="checked(option)"
-            :disabled="panel.disabled.value"
+            :disabled="disabled"
             class="mss-option-checkbox-group"
             @change="(val: unknown) => changeCheckboxGroup(option, val)"
           >
@@ -261,16 +264,16 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
               :checked-children="t('yes')"
               :un-checked-children="t('no')"
               :checked="isMaaFWTruthyInputText(fieldValue(option, field))"
-              :disabled="panel.disabled.value"
+              :disabled="disabled"
               @change="
                 (val: boolean | string | number) =>
-                  panel.run(() => saveField(option, field, String(Boolean(val))))
+                  run(() => saveField(option, field, String(Boolean(val))))
               "
             />
             <div v-else-if="field.password" class="mss-inline-field">
               <a-input-password
                 :value="passwordDrafts[draftKey(option.name, field.name)] ?? ''"
-                :disabled="panel.disabled.value"
+                :disabled="disabled"
                 autocomplete="new-password"
                 :placeholder="
                   storedMaaFWInputFieldValue(values[option.name], field.name)
@@ -289,8 +292,8 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
                 type="link"
                 size="small"
                 danger
-                :disabled="panel.disabled.value"
-                @click="panel.run(() => saveField(option, field, ''))"
+                :disabled="disabled"
+                @click="run(() => saveField(option, field, ''))"
               >
                 {{ t('clear') }}
               </a-button>
@@ -298,12 +301,12 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
             <div v-else-if="maafwInputPathKind(field)" class="mss-inline-field">
               <a-input
                 :value="currentTextValue(option, field)"
-                :disabled="panel.disabled.value"
+                :disabled="disabled"
                 @update:value="(val: string) => setTextDraft(option, field, val)"
                 @blur="commitTextField(option, field)"
                 @press-enter="commitTextField(option, field)"
               />
-              <a-button :disabled="panel.disabled.value" @click="pick(option, field)">
+              <a-button :disabled="disabled" @click="pick(option, field)">
                 {{ t(maafwInputPathKind(field) === 'file' ? 'chooseFile' : 'chooseFolder') }}
               </a-button>
             </div>
@@ -311,7 +314,7 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
               v-else-if="isMaaFWIntegerInput(field) || isMaaFWDecimalInput(field)"
               :value="currentNumberValue(option, field)"
               :precision="isMaaFWIntegerInput(field) ? 0 : undefined"
-              :disabled="panel.disabled.value"
+              :disabled="disabled"
               class="mss-number-input"
               @change="(val: number | string | null) => setTextDraft(option, field, val)"
               @blur="commitTextField(option, field)"
@@ -321,7 +324,7 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
               v-else
               :placeholder="field.default || field.description || field.name"
               :value="currentTextValue(option, field)"
-              :disabled="panel.disabled.value"
+              :disabled="disabled"
               @update:value="(val: string) => setTextDraft(option, field, val)"
               @blur="commitTextField(option, field)"
               @press-enter="commitTextField(option, field)"
@@ -330,7 +333,7 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
               v-if="field.description"
               :content="field.description"
               :base-path="basePath"
-              :open-external="panel.host.openExternal"
+              :open-external="panel.openExternal"
               class="mss-input-description"
             />
           </a-form-item>

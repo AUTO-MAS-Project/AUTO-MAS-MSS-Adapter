@@ -139,8 +139,10 @@
 </template>
 
 <script setup lang="ts">
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
+import { useOperationFeedback } from '../../shared/operationFeedback'
 import { computed, ref, watch } from 'vue'
-import type { Panel } from '../../shared/bridge'
 import { AppModal, NoData } from '@auto-mas/ui'
 import { EllipsisOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import type { MaaFWQueueSourceChip } from './maafwQueueSource'
@@ -156,7 +158,7 @@ import MaaFWQueueChips from './MaaFWQueueChips.vue'
  */
 
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   basePath: string
   open: boolean
   queueTemplates: MaaFWQueueTemplateView[]
@@ -166,6 +168,7 @@ const props = defineProps<{
   saveTemplate: (name: string) => Promise<void>
   renameTemplate: (name: string, nextName: string) => Promise<void>
 }>()
+const { run, disabled, working } = useOperationFeedback()
 
 const emit = defineEmits<{
   'update:open': [value: boolean]
@@ -176,7 +179,7 @@ const emit = defineEmits<{
 
 type TemplateTab = 'mine' | 'presets'
 
-const { t, disabled, working } = props.panel
+const t = panelTranslator(props.panel)
 
 const openModel = computed({
   get: () => props.open,
@@ -234,7 +237,7 @@ const openRenameDialog = (name: string) => {
 const submitName = () => {
   if (!canSubmitName.value) return
   const name = nameDraft.value.trim()
-  return props.panel.run(async () => {
+  return run(async () => {
     if (nameDialogMode.value === 'save') await props.saveTemplate(name)
     else await props.renameTemplate(renamingName.value, name)
     nameDialogOpen.value = false
@@ -242,7 +245,7 @@ const submitName = () => {
 }
 
 const confirmDelete = async (name: string) => {
-  if (await props.panel.confirm(t('confirmRemoveTemplate'), true)) {
+  if ((await props.panel.confirm({ message: t('confirmRemoveTemplate'), danger: true })).confirmed) {
     emit('deleteQueueTemplate', name)
   }
 }

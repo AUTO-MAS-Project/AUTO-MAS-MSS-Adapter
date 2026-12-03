@@ -1,5 +1,7 @@
+import type { PluginPanelContext } from '@auto-mas/host'
+import { panelTranslator } from '../../shared/translatePanel'
+import { requestEditor } from '../../shared/requestEditor'
 import { computed, ref, type Ref } from 'vue'
-import type { Panel } from '../../shared/bridge'
 import type { MaaFWInterfacePreviewData, MaaFWTaskInfo, MaaFWTaskSnapshot } from '../../shared/types'
 import {
   buildProjectPresetAppliedSnapshot,
@@ -23,10 +25,11 @@ import {
 import { normalizeTaskSnapshot } from './maafwTaskSnapshot'
 
 export function useQueueTemplates({
-  panel, preview, snapshot, available, tasks, controllerName, resourceName, pretask, nameOf,
+  panel, run, preview, snapshot, available, tasks, controllerName, resourceName, pretask, nameOf,
   readTemplates, updateTemplates, saveQueue,
 }: {
-  panel: Panel
+  panel: PluginPanelContext
+  run: (operation: () => Promise<void>) => Promise<void>
   preview: Ref<MaaFWInterfacePreviewData | null>
   snapshot: Ref<MaaFWTaskSnapshot>
   available: Ref<MaaFWTaskInfo[]>
@@ -39,7 +42,7 @@ export function useQueueTemplates({
   updateTemplates: (raw: string) => void
   saveQueue: (next: MaaFWTaskSnapshot, preset: string) => Promise<void>
 }) {
-  const { t } = panel
+  const t = panelTranslator(panel)
   const templateModalOpen = ref(false)
   const templates = computed(() => parseMaaFWQueueTemplates(readTemplates()))
   const sourceContext = computed(() => ({
@@ -72,9 +75,9 @@ export function useQueueTemplates({
   }))
 
   function applyPresetTemplate(name: string) {
-    return panel.run(async () => {
+    return run(async () => {
       const item = presetTemplates.value.find(item => item.preset.name === name)
-      if (!item?.queue || item.unavailable || !(await panel.confirm(t('confirmReplace')))) return
+      if (!item?.queue || item.unavailable || !((await panel.confirm({ message: t('confirmReplace') })).confirmed)) return
       const { queue, source } = item
       const next = buildProjectPresetAppliedSnapshot(
         queue.entries, source.taskOptions, queue.pretasks, queue.pretaskEntries,
@@ -89,15 +92,15 @@ export function useQueueTemplates({
   }
 
   async function replaceQueue(source: MaaFWQueueSource) {
-    if (!(await panel.confirm(t('confirmReplace')))) return false
+    if (!((await panel.confirm({ message: t('confirmReplace') })).confirmed)) return false
     const next = buildMaaFWQueueReplacement(source, snapshot.value, pretask, sourceContext.value.passwordFields)
     await saveQueue({ ...next, globalOptions: snapshot.value.globalOptions }, '')
-    if (source.invalidCount) panel.announce('unavailableSkipped', 'info')
+    if (source.invalidCount) panel.notify('info', t('unavailableSkipped'))
     return true
   }
 
   function applyQueueTemplate(name: string) {
-    return panel.run(async () => {
+    return run(async () => {
       const template = queueTemplates.value.find(item => item.name === name)
       if (template?.entries.length && await replaceQueue(template)) templateModalOpen.value = false
     })
@@ -105,7 +108,7 @@ export function useQueueTemplates({
 
   async function persistTemplates(next: MaaFWQueueTemplate[] | null) {
     if (!next) throw new Error(t('invalidTemplateName'))
-    const result = await panel.request<{ templates: string }>('PUT', '/templates', {
+    const result = await requestEditor<{ templates: string }>(panel, 'PUT', '/templates', {
       before: readTemplates(),
       templates: next,
     })
@@ -125,7 +128,7 @@ export function useQueueTemplates({
   }
 
   function deleteQueueTemplate(name: string) {
-    return panel.run(() => persistTemplates(removeMaaFWQueueTemplate(templates.value, name)))
+    return run(() => persistTemplates(removeMaaFWQueueTemplate(templates.value, name)))
   }
 
   return {

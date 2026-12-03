@@ -20,7 +20,7 @@
             v-if="description"
             :content="description"
             :base-path="basePath"
-            :open-external="panel.host.openExternal"
+            :open-external="panel.openExternal"
             class="preset-desc"
           />
         </div>
@@ -34,13 +34,14 @@
 </template>
 
 <script setup lang="ts">
-import type { Panel } from '../../shared/bridge'
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
 import { BookOutlined, ThunderboltOutlined } from '@ant-design/icons-vue'
 import MaaFWDescriptionView from './MaaFWDescriptionView.vue'
 import MaaFWQueueChips from './MaaFWQueueChips.vue'
 
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   basePath: string
   /** 项目预设用闪电图标，自定义模板用书本图标 */
   kind: 'preset' | 'template'
@@ -56,7 +57,7 @@ const props = defineProps<{
   disabled?: boolean
 }>()
 
-const { t } = props.panel
+const t = panelTranslator(props.panel)
 </script>
 
 <style scoped>

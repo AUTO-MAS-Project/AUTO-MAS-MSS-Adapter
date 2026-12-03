@@ -61,7 +61,9 @@
 </template>
 
 <script setup lang="ts">
-import type { Panel } from '../../shared/bridge'
+import { useOperationFeedback } from '../../shared/operationFeedback'
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
 import type { MaaFWQueueTemplateView } from './maafwQueueTemplates'
 import type { MaaFWPresetTemplateView } from './maafwPresetQueue'
 import MaaFWQueueCard from './MaaFWQueueCard.vue'
@@ -72,7 +74,7 @@ import MaaFWQueueCard from './MaaFWQueueCard.vue'
  */
 
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   basePath: string
   queueTemplates: MaaFWQueueTemplateView[]
   presetTemplates: MaaFWPresetTemplateView[]
@@ -83,7 +85,8 @@ const emit = defineEmits<{
   applyPresetTemplate: [presetName: string]
 }>()
 
-const { t, disabled } = props.panel
+const t = panelTranslator(props.panel)
+const { disabled } = useOperationFeedback()
 </script>
 
 <style scoped>

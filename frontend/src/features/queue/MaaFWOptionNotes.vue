@@ -18,7 +18,7 @@
     <MaaFWDescriptionView
       :content="caseItem.description"
       :base-path="basePath"
-      :open-external="panel.host.openExternal"
+      :open-external="panel.openExternal"
       class="option-description"
     />
   </div>
@@ -27,14 +27,15 @@
     v-if="option.description"
     :content="option.description"
     :base-path="basePath"
-      :open-external="panel.host.openExternal"
+      :open-external="panel.openExternal"
     class="option-description"
   />
 </template>
 
 <script setup lang="ts">
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
 import { computed } from 'vue'
-import type { Panel } from '../../shared/bridge'
 import type { MaaFWOptionInfo, MaaFWTaskOptionValue } from '../../shared/types'
 import MaaFWDescriptionView from './MaaFWDescriptionView.vue'
 import { getCheckboxCountState } from './maafwOptionConstraints'
@@ -49,11 +50,11 @@ const props = defineProps<{
   option: MaaFWOptionInfo
   /** 这个选项已存的值（没存时按默认 case 解析） */
   value: MaaFWTaskOptionValue | undefined
-  panel: Panel
+  panel: PluginPanelContext
   basePath: string
 }>()
 
-const { t } = props.panel
+const t = panelTranslator(props.panel)
 
 const selectedCaseDescriptions = computed(() => {
   const { option, value } = props

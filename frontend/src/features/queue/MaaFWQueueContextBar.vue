@@ -18,8 +18,8 @@
 </template>
 
 <script setup lang="ts">
+import type { PanelTranslator } from '../../shared/translatePanel'
 import { computed } from 'vue'
-import type { Panel } from '../../shared/bridge'
 import { isSupportedMaaFWControllerType } from '../../shared/types'
 import type { MaaFWInterfacePreviewData, MaaFWTaskInfo, MaaFWTaskSnapshot } from '../../shared/types'
 import { listMaaFWHiddenQueueTasks, summarizeMaaFWHiddenQueueTasks } from './maafwHiddenTasks'
@@ -30,7 +30,7 @@ import { listMaaFWHiddenQueueTasks, summarizeMaaFWHiddenQueueTasks } from './maa
  */
 
 const props = defineProps<{
-  t: Panel['t']
+  t: PanelTranslator
   previewData: MaaFWInterfacePreviewData | null
   taskSnapshot: Pick<MaaFWTaskSnapshot, 'taskOrder' | 'taskLabels'>
   taskByName: Map<string, MaaFWTaskInfo>
