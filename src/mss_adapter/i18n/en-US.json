@@ -237,6 +237,7 @@
   "plugins.mss_adapter.panel.plan.Saturday": "Sat",
   "plugins.mss_adapter.panel.plan.Sunday": "Sun",
   "plugins.mss_adapter.panel.plan.day": "Day",
+  "plugins.mss_adapter.user.config.Info.Tag.label": "Account tags",
   "plugins.mss_adapter.config.user.Info.PlanMode.label": "Plan",
   "plugins.mss_adapter.config.user.Info.IfActivityFirst.label": "Add \"Event quick battle\" automatically during events"
 }

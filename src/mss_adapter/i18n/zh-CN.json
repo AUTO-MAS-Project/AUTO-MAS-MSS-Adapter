@@ -237,6 +237,7 @@
   "plugins.mss_adapter.panel.plan.Saturday": "周六",
   "plugins.mss_adapter.panel.plan.Sunday": "周日",
   "plugins.mss_adapter.panel.plan.day": "轮换日",
+  "plugins.mss_adapter.user.config.Info.Tag.label": "账号标签",
   "plugins.mss_adapter.config.user.Info.PlanMode.label": "计划表",
   "plugins.mss_adapter.config.user.Info.IfActivityFirst.label": "活动期间自动加入「活动快速战斗」"
 }
