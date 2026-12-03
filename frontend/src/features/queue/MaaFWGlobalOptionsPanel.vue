@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import type { Panel } from '../../shared/bridge'
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
 import type { MaaFWInterfacePreviewData, MaaFWTaskOptionValue } from '../../shared/types'
 import TaskOptions from './TaskOptions.vue'
 
 type Values = Record<string, MaaFWTaskOptionValue>
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   preview: MaaFWInterfacePreviewData
   values: Values
   controller: string
   resource: string
   save: (values: Values) => Promise<void>
 }>()
-const { t } = props.panel
+const t = panelTranslator(props.panel)
 </script>
 
 <template>

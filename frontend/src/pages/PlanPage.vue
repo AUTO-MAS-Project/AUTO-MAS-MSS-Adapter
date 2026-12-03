@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { usePanel, type PluginPanelContext } from '@auto-mas/host'
 import { DeclarativeGroup } from '@auto-mas/blocks'
-import type { HostPluginPanelContext } from '../shared/bridge'
 import MSSPlanTable from '../features/plan/MSSPlanTable.vue'
 
-defineProps<{ panel: HostPluginPanelContext }>()
+const props = defineProps<{ panel: PluginPanelContext }>()
+const panel = usePanel(props.panel)
 </script>
 
 <template>

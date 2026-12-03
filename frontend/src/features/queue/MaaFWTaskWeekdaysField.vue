@@ -32,8 +32,8 @@
 </template>
 
 <script setup lang="ts">
+import type { PanelTranslator } from '../../shared/translatePanel'
 import { computed, ref } from 'vue'
-import type { Panel } from '../../shared/bridge'
 import { MAAFW_WEEKDAYS } from './maafwTaskSnapshot'
 
 /**
@@ -41,7 +41,7 @@ import { MAAFW_WEEKDAYS } from './maafwTaskSnapshot'
  * 如此）时收成一行「运行日：每天」，点「修改」才展开八个勾；不是每天时直接展开。
  */
 const props = defineProps<{
-  t: Panel['t']
+  t: PanelTranslator
   /** 显示的勾（ISO 星期，1=周一）：红灯时为空，绿灯时是存的运行日（没设过就是七天） */
   weekdays: number[]
   disabled?: boolean

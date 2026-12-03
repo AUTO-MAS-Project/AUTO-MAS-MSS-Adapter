@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useOperationFeedback } from '../../shared/operationFeedback'
+import { panelTranslator } from '../../shared/translatePanel'
+import type { PluginPanelContext } from '@auto-mas/host'
 import { computed } from 'vue'
 import { DeleteOutlined } from '@ant-design/icons-vue'
 import { ConfirmActionButton, NoData } from '@auto-mas/ui'
-import type { Panel } from '../../shared/bridge'
 import type { MaaFWInterfacePreviewData, MaaFWTaskInfo, MaaFWTaskSnapshot } from '../../shared/types'
 import MaaFWDescriptionView from './MaaFWDescriptionView.vue'
 import MaaFWTaskWeekdaysField from './MaaFWTaskWeekdaysField.vue'
@@ -14,7 +16,7 @@ import { queueImageUrl } from './queueImageUrl'
 type Values = MaaFWTaskSnapshot['taskOptions'][string]
 
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   preview: MaaFWInterfacePreviewData
   task?: MaaFWTaskInfo
   title: { name: string; index: number | null }
@@ -27,7 +29,8 @@ const props = defineProps<{
   remove: () => Promise<void>
 }>()
 const emit = defineEmits<{ weekdays: [days: number[]] }>()
-const { t, disabled } = props.panel
+const t = panelTranslator(props.panel)
+const { disabled } = useOperationFeedback()
 const icon = computed(() => queueImageUrl(props.task?.icon, props.preview.path))
 const groupLabels = computed(() => new Map(props.preview.groups.map(group => [group.name, group.label || group.name])))
 const meta = computed(() => {
@@ -93,7 +96,7 @@ const missingSettings = computed(() => props.task ? [] : describeMaaFWMissingTas
         <MaaFWDescriptionView
           :content="task.description"
           :base-path="preview.path"
-          :open-external="panel.host.openExternal"
+          :open-external="panel.openExternal"
         />
       </div>
     </template>

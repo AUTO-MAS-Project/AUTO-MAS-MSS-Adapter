@@ -1,14 +1,23 @@
 <script setup lang="ts">
+import type { PluginPanelChange, PluginPanelContext } from '@auto-mas/host'
+import { provideOperationFeedback } from '../../shared/operationFeedback'
+import { panelTranslator } from '../../shared/translatePanel'
+import { requestEditor } from '../../shared/requestEditor'
+import { requireSaved } from '../../shared/requireSaved'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ReloadOutlined } from '@ant-design/icons-vue'
 import { SectionCard } from '@auto-mas/ui'
-import { usePanel, type HostPluginPanelContext } from '../../shared/bridge'
 import MSSPlanCell from './MSSPlanCell.vue'
 import { difficultyLimit, fields, planGroups, type PlanContext, type PlanKey } from './planSlots'
 
-const props = defineProps<{ panel: HostPluginPanelContext }>()
-const panel = usePanel(props.panel)
-const { config, disabled, error, report, t, working } = panel
+const props = defineProps<{ panel: PluginPanelContext }>()
+const { panel } = props
+const t = panelTranslator(panel)
+const { disabled, error, report, working, run } = provideOperationFeedback(
+  () => panel.locked.value || panel.busy.value,
+  message => panel.notify('error', message)
+)
+const { values: config } = panel
 
 const context = shallowRef<PlanContext>()
 const contextPending = ref(false)
@@ -42,31 +51,35 @@ async function reload() {
   const revision = ++contextRevision
   contextPending.value = true
   try {
-    const next = await panel.request<PlanContext>('GET')
+    const next = await requestEditor<PlanContext>(panel, 'GET')
     if (revision === contextRevision) context.value = next
   } finally {
     if (revision === contextRevision) contextPending.value = false
   }
 }
 
-onMounted(() => void panel.run(reload))
+onMounted(() => void run(reload))
 
 watch(
-  () => [config.value.Info?.Mode, config.value.Info?.RotateDays],
-  (_next, previous) => {
-    if (previous[0] !== undefined || previous[1] !== undefined) {
+  () => [panel.configRevision.value, config.value.Info?.Mode, config.value.Info?.RotateDays],
+  ([revision], [previousRevision, mode, rotateDays]) => {
+    if (revision === previousRevision && (mode !== undefined || rotateDays !== undefined)) {
       void reload().catch(report)
     }
   }
 )
 
-const stopReloadListener = props.panel.onConfigReloaded(() => {
+const stopReloadListener = panel.onConfigReloaded(() => {
   void reload().catch(report)
 })
 onBeforeUnmount(() => stopReloadListener())
 
 function edit(group: string, patch: Partial<PlanKey>) {
-  return panel.run(() => panel.saveField(group, 'Key', { ...slotValue(group), ...patch }))
+  return run(async () => {
+    // 宿主支持计划槽对象，SDK 的保存类型目前只描述标量。
+    const change = { group, field: 'Key', value: { ...slotValue(group), ...patch } }
+    requireSaved(await panel.saveConfig([change as unknown as PluginPanelChange], 'commit'))
+  })
 }
 
 function fieldFor(row: string, column: string) {
@@ -89,7 +102,7 @@ function groupFor(row: string, column: string) {
       @close="error = ''"
     >
       <template #action>
-        <a-button size="small" :disabled="working" @click="panel.run(reload)">
+        <a-button size="small" :disabled="working" @click="run(reload)">
           {{ t('refreshPreview') }}
         </a-button>
       </template>
@@ -111,7 +124,7 @@ function groupFor(row: string, column: string) {
             size="small"
             :disabled="disabled || contextPending"
             :loading="working || contextPending"
-            @click="panel.run(reload)"
+            @click="run(reload)"
           >
             <template #icon><ReloadOutlined /></template>
             {{ t('refreshPreview') }}

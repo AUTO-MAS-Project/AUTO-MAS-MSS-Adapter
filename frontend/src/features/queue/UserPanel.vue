@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import type { PluginPanelContext } from '@auto-mas/host'
+import { provideOperationFeedback } from '../../shared/operationFeedback'
+import { panelTranslator } from '../../shared/translatePanel'
+import { requestEditor } from '../../shared/requestEditor'
+import { requireSaved } from '../../shared/requireSaved'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import draggable from 'vuedraggable'
 import { HistoryOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import { AppModal, NoData, SectionCard } from '@auto-mas/ui'
-import { usePanel, type HostPluginPanelContext } from '../../shared/bridge'
 import ConfigField from '../script/ConfigField.vue'
 import MSSActivityFirstField from './MSSActivityFirstField.vue'
 import MSSPlanModeField from './MSSPlanModeField.vue'
@@ -47,13 +51,12 @@ import {
   type MaaFWTaskSnapshot,
 } from '../../shared/types'
 
-type Flavor = {
+type PlanBinding = {
   planMode: string
-  activityFirst: boolean
   plans: { label: string; value: string }[]
 }
 
-type Context = Flavor & {
+type Context = PlanBinding & {
   controller: string
   resource: string
   preferAdb: boolean
@@ -61,16 +64,23 @@ type Context = Flavor & {
   preview: MaaFWInterfacePreviewData | null
 }
 
-const props = defineProps<{ panel: HostPluginPanelContext }>()
-const panel = usePanel(props.panel)
-const { t, disabled, error, working } = panel
+const props = defineProps<{ panel: PluginPanelContext }>()
+const { panel } = props
+const t = panelTranslator(panel)
+const { disabled, error, working, run, report } = provideOperationFeedback(
+  () => panel.locked.value || panel.busy.value,
+  message => panel.notify('error', message)
+)
 
 const context = shallowRef<Context>()
 const loadingContext = ref(true)
 const preview = computed(() => context.value?.preview ?? null)
 const tasks = computed(() => new Map(preview.value?.tasks.map(task => [task.name, task])))
 const optionMap = computed(() => new Map(preview.value?.options.map(opt => [opt.name, opt])))
-const sourceSnapshot = computed(() => panel.value('Task', 'TaskSnapshot'))
+const sourceSnapshot = computed(() => {
+  void panel.configRevision.value
+  return panel.values.value.Task?.TaskSnapshot
+})
 const importedSnapshot = shallowRef<MaaFWTaskSnapshot>()
 watch(sourceSnapshot, () => {
   importedSnapshot.value = undefined
@@ -95,15 +105,30 @@ const labelDraft = ref('')
 const addTaskPath = ref<string[]>([])
 const menuColumnStyle = { minWidth: '180px' }
 
-onBeforeUnmount(props.panel.onConfigReloaded(() => {
+onBeforeUnmount(panel.onConfigReloaded(() => {
   importedSnapshot.value = undefined
-  void reload().catch(panel.report)
+  void reload().catch(report)
 }))
 
-function saveFlavor(patch: Partial<Pick<Flavor, 'planMode' | 'activityFirst'>>) {
-  return panel.run(async () => {
-    const flavor = await panel.request<Flavor>('PUT', '/flavor', patch)
-    if (context.value) context.value = { ...context.value, ...flavor }
+const activityFirst = computed(() => {
+  void panel.configRevision.value
+  return panel.values.value.Info?.IfActivityFirst === true
+})
+
+function savePlanMode(value: string) {
+  return run(async () => {
+    // 绑定时校验计划仍存在，避免引用归一把过期选项写成「固定」。
+    const { planMode, plans } = await requestEditor<PlanBinding>(panel, 'PUT', '/flavor', {
+      planMode: value,
+    })
+    if (context.value) context.value = { ...context.value, planMode, plans }
+  })
+}
+
+function saveActivityFirst(value: boolean) {
+  return run(async () => {
+    const change = { group: 'Info', field: 'IfActivityFirst', value }
+    requireSaved(await panel.saveConfig([change], 'commit'))
   })
 }
 
@@ -187,7 +212,7 @@ const draggableItems = computed({
   set: (items: { id: string }[]) => {
     const previous = visibleOrder.value
     const reordered = items.map(item => item.id)
-    void panel.run(() => save({
+    void run(() => save({
       ...snapshot.value,
       taskOrder: backfillVisibleTaskOrder(snapshot.value.taskOrder, previous, reordered),
     }))
@@ -247,8 +272,8 @@ function handleContextMenu({ key }: { key: string | number }) {
 }
 
 function confirmRemove(id: string) {
-  return panel.run(async () => {
-    if (await panel.confirm(t('confirmRemove'), true)) await deleteTask(id)
+  return run(async () => {
+    if ((await panel.confirm({ message: t('confirmRemove'), danger: true })).confirmed) await deleteTask(id)
   })
 }
 
@@ -293,12 +318,19 @@ function rowWeekdays(id: string) {
   return days && days.length > 0 && days.length < 7 ? days : null
 }
 
+let contextRequest = 0
+
 async function reload() {
-  context.value = await panel.request<Context>('GET')
+  const currentRequest = ++contextRequest
+  const revision = panel.configRevision.value
+  const next = await requestEditor<Context>(panel, 'GET')
+  if (currentRequest === contextRequest && revision === panel.configRevision.value) {
+    context.value = next
+  }
 }
 
 onMounted(async () => {
-  await panel.run(reload)
+  await run(reload)
   loadingContext.value = false
 })
 
@@ -311,7 +343,7 @@ async function save(next: MaaFWTaskSnapshot, preset?: string) {
     },
   ]
   if (preset !== undefined) changes.push({ group: 'Task', field: 'SelectedPreset', value: preset })
-  await panel.save(changes)
+  requireSaved(await panel.saveConfig(changes, 'commit'))
   importedSnapshot.value = undefined
 }
 
@@ -319,7 +351,7 @@ function handleAddTask(path: string[] | undefined) {
   addTaskPath.value = []
   const taskName = path?.at(-1)
   if (!taskName) return
-  return panel.run(async () => {
+  return run(async () => {
     const task = tasks.value.get(taskName)
     if (!task) return
     const next = snapshot.value
@@ -336,7 +368,7 @@ function handleAddTask(path: string[] | undefined) {
 
 function toggleChecked(id: string) {
   const current = snapshot.value.taskChecked[id] !== false
-  return panel.run(() =>
+  return run(() =>
     save({
       ...snapshot.value,
       taskChecked: { ...snapshot.value.taskChecked, [id]: !current },
@@ -345,7 +377,7 @@ function toggleChecked(id: string) {
 }
 
 function duplicate(id: string) {
-  return panel.run(async () => {
+  return run(async () => {
     const result = duplicateMaaFWQueuedTask(snapshot.value, id, nameOf(id))
     if (!result) return
     await save(result.snapshot)
@@ -354,7 +386,7 @@ function duplicate(id: string) {
 }
 
 function move(id: string, offset: -1 | 1) {
-  return panel.run(async () => {
+  return run(async () => {
     const order = [...snapshot.value.taskOrder]
     const sibling = visibleOrder.value[visibleOrder.value.indexOf(id) + offset]
     if (!sibling || pretask(id) !== pretask(sibling)) return
@@ -375,11 +407,11 @@ async function deleteTask(id: string) {
 }
 
 function remove(id: string) {
-  return panel.run(() => deleteTask(id))
+  return run(() => deleteTask(id))
 }
 
 function updateWeekdays(id: string, days: number[]) {
-  return panel.run(() =>
+  return run(() =>
     save({ ...snapshot.value, ...applyMaaFWTaskWeekdaysSelection(snapshot.value, id, days) })
   )
 }
@@ -396,7 +428,7 @@ function commitLabel() {
   const task = taskFor(id)
   if (!renameOpen.value || !task || disabled.value) return
   const taskLabels = withMaaFWTaskLabel(snapshot.value.taskLabels, id, labelDraft.value, task.label || task.name)
-  return panel.run(async () => {
+  return run(async () => {
     await save({ ...snapshot.value, taskLabels })
     renameOpen.value = false
   })
@@ -411,6 +443,7 @@ const {
   applyQueueTemplate, applyPresetTemplate, saveQueueTemplate, renameQueueTemplate, deleteQueueTemplate,
 } = useQueueTemplates({
   panel,
+  run,
   preview,
   snapshot,
   available,
@@ -448,15 +481,15 @@ function onShellImported(next: MaaFWTaskSnapshot) {
             :queued-task-count="knownTaskCount"
             :disabled="disabled"
             :t="t"
-            @change="saveFlavor({ planMode: $event })"
+            @change="savePlanMode"
           />
         </a-col>
         <a-col :xs="24" :md="12" class="mss-activity-col">
           <MSSActivityFirstField
-            :enabled="context.activityFirst"
+            :enabled="activityFirst"
             :disabled="disabled"
             :t="t"
-            @change="saveFlavor({ activityFirst: $event })"
+            @change="saveActivityFirst"
           />
         </a-col>
       </a-row>

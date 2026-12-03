@@ -14,11 +14,11 @@
 </template>
 
 <script setup lang="ts">
-import type { Panel } from '../../shared/bridge'
+import type { PanelTranslator } from '../../shared/translatePanel'
 import { ControlOutlined } from '@ant-design/icons-vue'
 
 defineProps<{
-  t: Panel['t']
+  t: PanelTranslator
   selected: boolean
 }>()
 
