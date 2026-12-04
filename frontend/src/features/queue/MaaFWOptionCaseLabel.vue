@@ -1,4 +1,5 @@
 <template>
+  <!-- 单选、下拉、多选的每一项共用：项目给了 case 图标就放在文字前面 -->
   <span class="case-label">
     <img
       v-if="iconUrl"
@@ -14,15 +15,16 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { queueImageUrl } from './queueImageUrl'
+import { useMaaFWAssets } from './queuePanel'
 import type { MaaFWOptionCaseInfo } from '../../shared/types'
 
 const props = defineProps<{
   caseItem: MaaFWOptionCaseInfo
-  basePath: string
+  /** 图标按项目目录解析 */
 }>()
 
-const iconUrl = computed(() => queueImageUrl(props.caseItem.icon, props.basePath))
+const { assetUrl } = useMaaFWAssets()
+const iconUrl = computed(() => assetUrl(props.caseItem.icon))
 </script>
 
 <style scoped>

@@ -1,19 +1,18 @@
 <script setup lang="ts">
 import { panelTranslator } from '../../shared/translatePanel'
-import type { PluginPanelContext } from '@auto-mas/host'
 import type { MaaFWInterfacePreviewData, MaaFWTaskOptionValue } from '../../shared/types'
 import TaskOptions from './TaskOptions.vue'
+import { useQueuePanel } from './queuePanel'
 
 type Values = Record<string, MaaFWTaskOptionValue>
-const props = defineProps<{
-  panel: PluginPanelContext
+defineProps<{
   preview: MaaFWInterfacePreviewData
   values: Values
   controller: string
   resource: string
   save: (values: Values) => Promise<void>
 }>()
-const t = panelTranslator(props.panel)
+const t = panelTranslator(useQueuePanel())
 </script>
 
 <template>
@@ -23,13 +22,11 @@ const t = panelTranslator(props.panel)
       <div class="global-options-hint">{{ t('globalOptionsHint') }}</div>
     </div>
     <TaskOptions
-      :panel="panel"
-      :options="preview.options"
       :names="preview.globalOption"
+      :options="preview.options"
       :values="values"
       :controller="controller"
       :resource="resource"
-      :base-path="preview.path"
       :save="save"
     />
   </div>

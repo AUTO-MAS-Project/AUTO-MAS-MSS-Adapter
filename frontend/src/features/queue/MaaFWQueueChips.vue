@@ -1,4 +1,5 @@
 <template>
+  <!-- 任务标签串：预设 / 模板卡片与「配置导入」的用户卡片共用，重复任务每个实例一个标签 -->
   <div class="preset-tasks-preview">
     <div
       v-for="chip in chips"

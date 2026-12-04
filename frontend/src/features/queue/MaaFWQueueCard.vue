@@ -1,4 +1,5 @@
 <template>
+  <!-- 预设 / 模板卡片：左图标、中间标题（预设带描述，模板带任务数与失效数）、右侧按钮，下面是任务标签串 -->
   <div class="preset-card" :class="{ 'preset-card-disabled': disabled }">
     <div class="preset-card-inner">
       <div class="preset-header">
@@ -19,11 +20,12 @@
           <MaaFWDescriptionView
             v-if="description"
             :content="description"
-            :base-path="basePath"
+            :base-path="projectPath"
             :open-external="panel.openExternal"
             class="preset-desc"
           />
         </div>
+        <!-- 按钮就放在标题右边，不再单占一行 -->
         <div class="preset-actions">
           <slot name="actions" />
         </div>
@@ -35,14 +37,12 @@
 
 <script setup lang="ts">
 import { panelTranslator } from '../../shared/translatePanel'
-import type { PluginPanelContext } from '@auto-mas/host'
+import { useMaaFWAssets } from './queuePanel'
 import { BookOutlined, ThunderboltOutlined } from '@ant-design/icons-vue'
 import MaaFWDescriptionView from './MaaFWDescriptionView.vue'
 import MaaFWQueueChips from './MaaFWQueueChips.vue'
 
-const props = defineProps<{
-  panel: PluginPanelContext
-  basePath: string
+defineProps<{
   /** 项目预设用闪电图标，自定义模板用书本图标 */
   kind: 'preset' | 'template'
   title: string
@@ -57,7 +57,8 @@ const props = defineProps<{
   disabled?: boolean
 }>()
 
-const t = panelTranslator(props.panel)
+const { panel, projectPath } = useMaaFWAssets()
+const t = panelTranslator(panel)
 </script>
 
 <style scoped>

@@ -9,6 +9,7 @@
   <div v-else class="option-item task-weekdays-field">
     <div class="option-label">{{ t('weekdays') }}</div>
     <div class="weekday-row">
+      <!-- 全选放在组外：放进 a-checkbox-group 里会被组的取值接管 -->
       <a-checkbox
         :checked="allChecked"
         :indeterminate="partlyChecked"
@@ -32,16 +33,20 @@
 </template>
 
 <script setup lang="ts">
-import type { PanelTranslator } from '../../shared/translatePanel'
+import { panelTranslator } from '../../shared/translatePanel'
+import { useQueuePanel } from './queuePanel'
 import { computed, ref } from 'vue'
-import { MAAFW_WEEKDAYS } from './maafwTaskSnapshot'
+import {
+  MAAFW_WEEKDAYS,
+  maafwWeekdaysAfterToggleAll,
+  maafwWeekdaysSelectAllState,
+} from './maafwTaskSnapshot'
 
 /**
  * 右栏「运行日」：样子照 MaaFWTaskOptionEditor 里的 checkbox 类型选项。七天全勾（每天跑，多数任务
  * 如此）时收成一行「运行日：每天」，点「修改」才展开八个勾；不是每天时直接展开。
  */
 const props = defineProps<{
-  t: PanelTranslator
   /** 显示的勾（ISO 星期，1=周一）：红灯时为空，绿灯时是存的运行日（没设过就是七天） */
   weekdays: number[]
   disabled?: boolean
@@ -52,13 +57,15 @@ const emit = defineEmits<{
   update: [weekdays: number[]]
 }>()
 
-const { t } = props
+const t = panelTranslator(useQueuePanel())
 
 const weekdayOptions = computed(() =>
   MAAFW_WEEKDAYS.map(value => ({ value, label: t('day' + value) }))
 )
-const allChecked = computed(() => props.weekdays.length === MAAFW_WEEKDAYS.length)
-const partlyChecked = computed(() => props.weekdays.length > 0 && !allChecked.value)
+
+const selectAllState = computed(() => maafwWeekdaysSelectAllState(props.weekdays))
+const allChecked = computed(() => selectAllState.value === 'all')
+const partlyChecked = computed(() => selectAllState.value === 'partial')
 
 // 点过「修改」就一直展开（又勾回七天也不收），换一个任务时由父级按任务重建、重新收起
 const expanded = ref(false)
@@ -75,7 +82,7 @@ const handleChange = (value: unknown) => {
 
 // 已经七天全勾时取消全部（变红灯），否则勾满七天（变绿灯、每天跑）
 const handleToggleAll = () => {
-  emit('update', allChecked.value ? [] : [...MAAFW_WEEKDAYS])
+  emit('update', maafwWeekdaysAfterToggleAll(props.weekdays))
 }
 </script>
 

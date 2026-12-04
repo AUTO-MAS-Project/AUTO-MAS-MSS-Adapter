@@ -1,5 +1,5 @@
 import { buildMaaFWTaskInstanceId, resolveMaaFWTaskName } from './maafwTaskInstance'
-import type { MaaFWInterfacePreviewData, MaaFWTaskSchedule, MaaFWTaskSnapshot } from '../../shared/types'
+import type { MaaFWInterfacePreviewData, MaaFWTaskInfo, MaaFWTaskSchedule, MaaFWTaskSnapshot } from '../../shared/types'
 import { migrateMaaFWGlobalOptions, withoutMaaFWGlobalOnlyOptions } from './maafwGlobalOptions'
 
 /** 实例显示名的最大长度（重命名输入框的上限） */
@@ -42,6 +42,26 @@ export const taskLabelsField = (labels: Record<string, string>) =>
 
 /** 一周七天的 ISO 星期（1=周一 … 7=周日），运行日的勾选顺序 */
 export const MAAFW_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const
+
+export const maafwWeekdaysSelectAllState = (days: readonly number[]): 'all' | 'partial' | 'none' =>
+  days.length === MAAFW_WEEKDAYS.length ? 'all' : days.length > 0 ? 'partial' : 'none'
+
+export const maafwWeekdaysAfterToggleAll = (days: readonly number[]): number[] =>
+  maafwWeekdaysSelectAllState(days) === 'all' ? [] : [...MAAFW_WEEKDAYS]
+
+export type MaaFWQueueEntry = {
+  id: string
+  customLabel?: string
+  copyIndex: number
+  copyTotal: number
+} & ({ missing: true; name: string } | { missing: false; task: MaaFWTaskInfo })
+
+export function maafwQueueEntryTitle(entry: MaaFWQueueEntry) {
+  return {
+    name: entry.customLabel || (entry.missing ? entry.name : entry.task.label || entry.task.name),
+    index: entry.copyTotal > 1 ? entry.copyIndex : null,
+  }
+}
 
 /**
  * 一份实例的运行日：升序去重的 ISO 星期；不限制时返回 null。与后端 `normalize_task_weekdays`

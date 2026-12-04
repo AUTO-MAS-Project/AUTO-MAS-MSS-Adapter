@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { PluginPanelContext } from '@auto-mas/host'
 import { useOperationFeedback } from '../../shared/operationFeedback'
 import { panelTranslator } from '../../shared/translatePanel'
 import { computed, ref } from 'vue'
@@ -7,7 +6,7 @@ import { NoData } from '@auto-mas/ui'
 import MaaFWDescriptionView from './MaaFWDescriptionView.vue'
 import MaaFWOptionCaseLabel from './MaaFWOptionCaseLabel.vue'
 import MaaFWOptionNotes from './MaaFWOptionNotes.vue'
-import { queueImageUrl } from './queueImageUrl'
+import { useMaaFWAssets } from './queuePanel'
 import { isCheckboxCaseLocked } from './maafwOptionConstraints'
 import {
   activeMaaFWNestedOptionGroups,
@@ -28,18 +27,16 @@ import type { MaaFWOptionInfo, MaaFWOptionInputInfo, MaaFWTaskOptionValue } from
 
 type Values = Record<string, MaaFWTaskOptionValue>
 const props = defineProps<{
-  panel: PluginPanelContext
   options: readonly MaaFWOptionInfo[]
   names: readonly string[]
   controller: string
   resource: string
-  basePath: string
   values: Values
   save: (values: Values) => Promise<void>
   lineage?: string[]
 }>()
 
-const { panel } = props
+const { panel, projectPath: basePath, assetUrl: imageUrl } = useMaaFWAssets()
 const { run, disabled } = useOperationFeedback()
 const t = panelTranslator(panel)
 const searchQuery = ref('')
@@ -173,7 +170,6 @@ function nestedGroups(option: MaaFWOptionInfo) {
   return activeMaaFWNestedOptionGroups(option, props.values[option.name])
 }
 
-const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.basePath)
 </script>
 
 <template>
@@ -211,7 +207,7 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
           "
         >
           <a-radio v-for="item in option.cases" :key="item.name" :value="item.name">
-            <MaaFWOptionCaseLabel :case-item="item" :base-path="basePath" />
+            <MaaFWOptionCaseLabel :case-item="item" />
           </a-radio>
         </a-radio-group>
 
@@ -224,7 +220,7 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
           @change="(val: unknown) => run(() => saveValue(option, String(val ?? '')))"
         >
           <a-select-option v-for="item in option.cases" :key="item.name" :value="item.name">
-            <MaaFWOptionCaseLabel :case-item="item" :base-path="basePath" />
+            <MaaFWOptionCaseLabel :case-item="item" />
           </a-select-option>
         </a-select>
 
@@ -241,7 +237,7 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
               :value="item.name"
               :disabled="isCheckboxCaseLocked(option, checked(option), item.name)"
             >
-              <MaaFWOptionCaseLabel :case-item="item" :base-path="basePath" />
+              <MaaFWOptionCaseLabel :case-item="item" />
             </a-checkbox>
           </a-checkbox-group>
         </template>
@@ -345,7 +341,7 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
           :message="t('unsupportedOptionType', { type: option.type })"
         />
 
-        <MaaFWOptionNotes :panel="panel" :option="option" :value="values[option.name]" :base-path="basePath" />
+        <MaaFWOptionNotes :option="option" :value="values[option.name]" />
 
         <div
           v-for="(group, index) in nestedGroups(option)"
@@ -353,14 +349,12 @@ const imageUrl = (rawPath?: string | null) => queueImageUrl(rawPath, props.baseP
           class="mss-sub-options"
         >
           <TaskOptions
-            :panel="panel"
             :options="options"
             :names="group"
             :controller="controller"
             :resource="resource"
             :values="values"
             :save="save"
-            :base-path="basePath"
             :lineage="[...(lineage ?? []), option.name]"
           />
         </div>
