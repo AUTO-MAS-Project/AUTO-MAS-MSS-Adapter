@@ -93,10 +93,13 @@
 </template>
 
 <script setup lang="ts">
+import type { PluginPanelContext } from '@auto-mas/host'
+import { useOperationFeedback } from '../../shared/operationFeedback'
+import { panelTranslator } from '../../shared/translatePanel'
+import { requestEditor } from '../../shared/requestEditor'
 import { computed, ref, shallowRef, useId } from 'vue'
 import { ImportOutlined } from '@ant-design/icons-vue'
 import { AppModal, NoData } from '@auto-mas/ui'
-import type { Panel } from '../../shared/bridge'
 import type {
   MaaFWInterfacePreviewData,
   MaaFWShellInstanceImportItem,
@@ -108,7 +111,7 @@ import { normalizeTaskSnapshot } from './maafwTaskSnapshot'
 import MaaFWQueueChips from './MaaFWQueueChips.vue'
 
 const props = defineProps<{
-  panel: Panel
+  panel: PluginPanelContext
   preview: MaaFWInterfacePreviewData
   sourceContext: MaaFWQueueSourceContext
   replace: (source: ReturnType<typeof describeMaaFWQueueSource>) => Promise<boolean>
@@ -118,7 +121,8 @@ const emit = defineEmits<{ imported: [snapshot: MaaFWTaskSnapshot] }>()
 type SourceKind = 'users' | 'shell'
 type UserQueue = { id: string; name: string; snapshot: MaaFWTaskSnapshot }
 const { panel } = props
-const { t, disabled, working: applying } = panel
+const t = panelTranslator(panel)
+const { disabled, working: applying, run, report } = useOperationFeedback()
 const userGroupName = useId()
 const modalOpen = ref(false)
 const sourceKind = ref<SourceKind>('users')
@@ -163,21 +167,21 @@ const instanceOptions = computed(() => instances.value.map(item => ({
 function loadUsers() {
   userLoading.value = true
   userQueues.value = []
-  return panel.request<UserQueue[]>('GET', '/queues')
+  return requestEditor<UserQueue[]>(panel, 'GET', '/queues')
     .then(data => { userQueues.value = data })
-    .catch(panel.report)
+    .catch(report)
     .finally(() => { userLoading.value = false })
 }
 
 function scanShell(path?: string) {
   shellLoading.value = true
-  return panel.request<{ data: MaaFWShellInstanceItem[] }>('POST', '/shell', { path })
+  return requestEditor<{ data: MaaFWShellInstanceItem[] }>(panel, 'POST', '/shell', { path })
     .then(({ data }) => {
       pickedDir.value = path
       instances.value = data
       picked.value = (data.find(item => item.active) || data[0])?.id ?? ''
     })
-    .catch(panel.report)
+    .catch(report)
     .finally(() => { shellLoading.value = false })
 }
 
@@ -196,30 +200,31 @@ async function openDialog() {
 }
 
 async function pickDirectory() {
-  const path = await panel.pickPath('folder', pickedDir.value).catch(panel.report)
+  const picked = await panel.pickPath({ mode: 'folder', defaultPath: pickedDir.value }).catch(report)
+  const path = picked?.path
   if (path) await scanShell(path)
 }
 
 function apply() {
   if (!canApply.value) return
-  return panel.run(async () => {
+  return run(async () => {
     if (sourceKind.value === 'users') {
       const candidate = pickedUser.value
       if (candidate && await props.replace(candidate)) modalOpen.value = false
       return
     }
-    if (!(await panel.confirm(t('confirmReplace')))) return
-    const { data } = await panel.request<{
+    if (!((await panel.confirm({ message: t('confirmReplace') })).confirmed)) return
+    const { data } = await requestEditor<{
       data: { result: MaaFWShellInstanceImportItem; snapshot?: MaaFWTaskSnapshot }
-    }>('POST', '/shell/apply', { instance: picked.value, path: pickedDir.value })
+    }>(panel, 'POST', '/shell/apply', { instance: picked.value, path: pickedDir.value })
     if (!data.result.success || !data.snapshot) {
       throw new Error(data.result.error || t('shellFailed'))
     }
     emit('imported', data.snapshot)
     modalOpen.value = false
-    panel.host.notify('success', t('shellImportDone', { count: data.result.importedTaskCount ?? 0 }))
+    panel.notify('success', t('shellImportDone', { count: data.result.importedTaskCount ?? 0 }))
     if (data.result.skipped?.length) {
-      panel.host.notify('warning', t('shellImportSkipped', { list: data.result.skipped.join('、') }))
+      panel.notify('warning', t('shellImportSkipped', { list: data.result.skipped.join('、') }))
     }
   })
 }

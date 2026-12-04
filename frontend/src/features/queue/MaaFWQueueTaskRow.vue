@@ -103,8 +103,8 @@
 </template>
 
 <script setup lang="ts">
+import type { PanelTranslator } from '../../shared/translatePanel'
 import { computed } from 'vue'
-import type { Panel } from '../../shared/bridge'
 import { ConfirmActionButton } from '@auto-mas/ui'
 import {
   CloseOutlined,
@@ -120,7 +120,7 @@ import {
  * 模板根上不能放注释：开发模式下它也算一个节点，vuedraggable 要求每项只有一个根元素。
  */
 const props = defineProps<{
-  t: Panel['t']
+  t: PanelTranslator
   title: { name: string; index: number | null }
   missing: boolean
   selected: boolean
