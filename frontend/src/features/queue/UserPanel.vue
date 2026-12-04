@@ -4,7 +4,7 @@ import { provideOperationFeedback } from '../../shared/operationFeedback'
 import { panelTranslator } from '../../shared/translatePanel'
 import { requestEditor } from '../../shared/requestEditor'
 import { requireSaved } from '../../shared/requireSaved'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import draggable from 'vuedraggable'
 import { HistoryOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import { AppModal, NoData, SectionCard } from '@auto-mas/ui'
@@ -26,7 +26,7 @@ import {
   matchesMaaFWAddTaskKeyword,
 } from './maafwAddTaskMenu'
 import { backfillVisibleTaskOrder } from './maafwQueueOrder'
-import { queueImageUrl } from './queueImageUrl'
+import { provideMaaFWAssets, queuePanelKey } from './queuePanel'
 import { useQueueTemplates } from './useQueueTemplates'
 import { isMaaFWTaskActiveFor } from './maafwHiddenTasks'
 import { getCheckboxCountState } from './maafwOptionConstraints'
@@ -41,8 +41,10 @@ import {
   applyMaaFWTaskWeekdaysSelection,
   duplicateMaaFWQueuedTask,
   MAAFW_TASK_LABEL_MAX_LENGTH,
+  maafwQueueEntryTitle,
   normalizeTaskSnapshot,
   withMaaFWTaskLabel,
+  type MaaFWQueueEntry,
 } from './maafwTaskSnapshot'
 import {
   isSupportedMaaFWControllerType,
@@ -75,6 +77,8 @@ const { disabled, error, working, run, report } = provideOperationFeedback(
 const context = shallowRef<Context>()
 const loadingContext = ref(true)
 const preview = computed(() => context.value?.preview ?? null)
+provide(queuePanelKey, panel)
+const assetUrl = provideMaaFWAssets(computed(() => preview.value?.path ?? ''))
 const tasks = computed(() => new Map(preview.value?.tasks.map(task => [task.name, task])))
 const optionMap = computed(() => new Map(preview.value?.options.map(opt => [opt.name, opt])))
 const sourceSnapshot = computed(() => {
@@ -225,22 +229,29 @@ function canDragTask(event: { draggedContext: { element: { id: string }; futureI
 }
 
 const selectedTask = computed(() => taskFor(selected.value))
-const taskTitles = computed(() => {
+const queueEntries = computed(() => {
   const counts = new Map<string, number>()
   const baseNames = snapshot.value.taskOrder.map(id => {
     const task = taskFor(id)
     const name = task?.name ?? maafwMissingTaskName(id)
     counts.set(name, (counts.get(name) ?? 0) + 1)
-    return { id, name, label: snapshot.value.taskLabels?.[id] || task?.label || name }
+    return { id, name, task, customLabel: snapshot.value.taskLabels?.[id] }
   })
   const indexes = new Map<string, number>()
-  return new Map(baseNames.map(({ id, name, label }) => {
-    const index = (indexes.get(name) ?? 0) + 1
-    indexes.set(name, index)
-    return [id, { name: label, index: (counts.get(name) ?? 0) > 1 ? index : null }]
+  return new Map(baseNames.map(({ id, name, task, customLabel }) => {
+    const copyIndex = (indexes.get(name) ?? 0) + 1
+    indexes.set(name, copyIndex)
+    const details = { id, customLabel, copyIndex, copyTotal: counts.get(name) ?? 1 }
+    const entry: MaaFWQueueEntry = task
+      ? { ...details, missing: false, task }
+      : { ...details, missing: true, name }
+    return [id, entry]
   }))
 })
-const selectedTitle = computed(() => taskTitles.value.get(selected.value) ?? { name: '', index: null })
+const selectedTitle = computed(() => {
+  const entry = queueEntries.value.get(selected.value)
+  return entry ? maafwQueueEntryTitle(entry) : { name: '', index: null }
+})
 
 const contextTask = computed(() => taskFor(contextTaskId.value))
 const canDuplicateContextTask = computed(() => {
@@ -265,8 +276,10 @@ function handleContextMenu({ key }: { key: string | number }) {
   if (key === 'duplicate') return duplicate(id)
   if (key === 'delete') return confirmRemove(id)
   if (key === 'rename') {
+    const entry = queueEntries.value.get(id)
+    if (!entry) return
     renameTaskId.value = id
-    labelDraft.value = taskTitles.value.get(id)!.name
+    labelDraft.value = maafwQueueEntryTitle(entry).name
     renameOpen.value = true
   }
 }
@@ -562,15 +575,12 @@ function onShellImported(next: MaaFWTaskSnapshot) {
             />
             <MaaFWQueueGlobalOptionsRow
               v-if="showGlobalOptions"
-              :t="t"
               :selected="Boolean(globalPanelActive)"
               @select="globalSelected = true"
             />
 
             <MaaFWQueueEmptyTemplates
               v-if="!visibleOrder.length && (queueTemplates.length || presetTemplates.length)"
-              :panel="panel"
-              :base-path="preview.path"
               :queue-templates="queueTemplates"
               :preset-templates="presetTemplates"
               @apply-queue-template="applyQueueTemplate"
@@ -598,9 +608,7 @@ function onShellImported(next: MaaFWTaskSnapshot) {
                 >
                   <template #item="{ element, index }">
                     <MaaFWQueueTaskRow
-                      :t="t"
-                      :title="taskTitles.get(element.id)!"
-                      :missing="!taskFor(element.id)"
+                      :entry="queueEntries.get(element.id)!"
                       :selected="!globalPanelActive && selected === element.id"
                       :skipped="snapshot.taskChecked[element.id] === false"
                       :disabled="disabled"
@@ -608,7 +616,7 @@ function onShellImported(next: MaaFWTaskSnapshot) {
                       :can-move-down="index + 1 < visibleOrder.length && pretask(element.id) === pretask(visibleOrder[index + 1])"
                       :option-issue="issueIds.has(element.id)"
                       :weekdays="rowWeekdays(element.id)"
-                      :icon-url="queueImageUrl(taskFor(element.id)?.icon, preview!.path)"
+                      :icon-url="assetUrl(taskFor(element.id)?.icon)"
                       @select="select(element.id)"
                       @open-menu="openContextMenu(element.id)"
                       @toggle-checked="toggleChecked(element.id)"
@@ -639,7 +647,6 @@ function onShellImported(next: MaaFWTaskSnapshot) {
           <MaaFWGlobalOptionsPanel
             v-if="showGlobalOptions"
             v-show="globalPanelActive"
-            :panel="panel"
             :preview="preview"
             :values="snapshot.globalOptions ?? {}"
             :controller="controllerName"
@@ -669,7 +676,6 @@ function onShellImported(next: MaaFWTaskSnapshot) {
       v-if="preview"
       v-model:open="templateModalOpen"
       :panel="panel"
-      :base-path="preview.path"
       :queue-templates="queueTemplates"
       :preset-templates="presetTemplates"
       :draft="draft"

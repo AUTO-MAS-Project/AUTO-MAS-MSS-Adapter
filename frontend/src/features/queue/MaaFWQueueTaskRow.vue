@@ -1,6 +1,6 @@
 <template>
   <div
-    v-if="missing"
+    v-if="entry.missing"
     role="button"
     tabindex="0"
     class="task-row task-row-missing"
@@ -103,7 +103,9 @@
 </template>
 
 <script setup lang="ts">
-import type { PanelTranslator } from '../../shared/translatePanel'
+import { panelTranslator } from '../../shared/translatePanel'
+import { useQueuePanel } from './queuePanel'
+import { maafwQueueEntryTitle, type MaaFWQueueEntry } from './maafwTaskSnapshot'
 import { computed } from 'vue'
 import { ConfirmActionButton } from '@auto-mas/ui'
 import {
@@ -120,9 +122,7 @@ import {
  * 模板根上不能放注释：开发模式下它也算一个节点，vuedraggable 要求每项只有一个根元素。
  */
 const props = defineProps<{
-  t: PanelTranslator
-  title: { name: string; index: number | null }
-  missing: boolean
+  entry: MaaFWQueueEntry
   selected: boolean
   /** 红灯（跳过） */
   skipped: boolean
@@ -133,7 +133,7 @@ const props = defineProps<{
   optionIssue: boolean
   /** 只在这几天跑（ISO 星期，1=周一）；每天跑、红灯或不受运行日影响时为 null */
   weekdays: number[] | null
-  iconUrl: string
+  iconUrl?: string
 }>()
 
 const emit = defineEmits<{
@@ -145,7 +145,8 @@ const emit = defineEmits<{
   delete: []
 }>()
 
-const { t } = props
+const t = panelTranslator(useQueuePanel())
+const title = computed(() => maafwQueueEntryTitle(props.entry))
 
 // 星期的简称，周一到周日
 const WEEKDAY_SHORT_KEYS = [

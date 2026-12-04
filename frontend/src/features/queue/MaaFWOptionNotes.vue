@@ -1,4 +1,5 @@
 <template>
+  <!-- 多个根节点：几段说明在选项块里和控件是同级，沿用选项块的间距 -->
   <div
     v-if="countHint"
     class="option-count-hint"
@@ -7,6 +8,7 @@
     {{ countHint.text }}
   </div>
 
+  <!-- 选中的 case 自己的说明（多选时每个勾选项一段，前面标上是哪一项） -->
   <div
     v-for="caseItem in selectedCaseDescriptions"
     :key="`case:${caseItem.name}`"
@@ -17,7 +19,7 @@
     </div>
     <MaaFWDescriptionView
       :content="caseItem.description"
-      :base-path="basePath"
+      :base-path="projectPath"
       :open-external="panel.openExternal"
       class="option-description"
     />
@@ -26,15 +28,15 @@
   <MaaFWDescriptionView
     v-if="option.description"
     :content="option.description"
-    :base-path="basePath"
-      :open-external="panel.openExternal"
+    :base-path="projectPath"
+    :open-external="panel.openExternal"
     class="option-description"
   />
 </template>
 
 <script setup lang="ts">
 import { panelTranslator } from '../../shared/translatePanel'
-import type { PluginPanelContext } from '@auto-mas/host'
+import { useMaaFWAssets } from './queuePanel'
 import { computed } from 'vue'
 import type { MaaFWOptionInfo, MaaFWTaskOptionValue } from '../../shared/types'
 import MaaFWDescriptionView from './MaaFWDescriptionView.vue'
@@ -50,18 +52,18 @@ const props = defineProps<{
   option: MaaFWOptionInfo
   /** 这个选项已存的值（没存时按默认 case 解析） */
   value: MaaFWTaskOptionValue | undefined
-  panel: PluginPanelContext
-  basePath: string
 }>()
 
-const t = panelTranslator(props.panel)
+const { panel, projectPath } = useMaaFWAssets()
+const t = panelTranslator(panel)
 
 const selectedCaseDescriptions = computed(() => {
   const { option, value } = props
   if (!option.cases.length) return []
-  const selected = option.type === 'checkbox'
-    ? resolveMaaFWCheckboxValue(option, value)
-    : [resolveMaaFWChoiceValue(option, value)]
+  const selected =
+    option.type === 'checkbox'
+      ? resolveMaaFWCheckboxValue(option, value)
+      : [resolveMaaFWChoiceValue(option, value)]
   return option.cases.filter(item => item.description && selected.includes(item.name))
 })
 

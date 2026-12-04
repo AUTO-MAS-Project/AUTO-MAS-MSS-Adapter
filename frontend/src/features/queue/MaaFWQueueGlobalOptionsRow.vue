@@ -6,6 +6,7 @@
     :aria-pressed="selected"
     @click="emit('select')"
   >
+    <!-- 队列框里置顶的「全局选项」：不是任务，不能拖、不能删、没有红绿灯，也不进右键菜单 -->
     <ControlOutlined class="global-options-icon" aria-hidden="true" />
     <div class="task-main">
       <span class="task-title">{{ t('globalOptions') }}</span>
@@ -14,11 +15,11 @@
 </template>
 
 <script setup lang="ts">
-import type { PanelTranslator } from '../../shared/translatePanel'
+import { panelTranslator } from '../../shared/translatePanel'
+import { useQueuePanel } from './queuePanel'
 import { ControlOutlined } from '@ant-design/icons-vue'
 
 defineProps<{
-  t: PanelTranslator
   selected: boolean
 }>()
 
@@ -26,6 +27,7 @@ const emit = defineEmits<{
   select: []
 }>()
 
+const t = panelTranslator(useQueuePanel())
 </script>
 
 <style scoped src="./maafwQueueRow.css"></style>

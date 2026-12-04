@@ -1,10 +1,9 @@
 <template>
+  <!-- 队列为空：先列我的模板，再列项目预设，哪组没有就不显示那组 -->
   <div class="preset-section">
     <template v-if="queueTemplates.length > 0">
       <div class="preset-group-title">{{ t('myTemplates') }}</div>
       <MaaFWQueueCard
-        :panel="panel"
-        :base-path="basePath"
         v-for="template in queueTemplates"
         :key="template.name"
         kind="template"
@@ -26,9 +25,9 @@
     </template>
     <template v-if="presetTemplates.length > 0">
       <div class="preset-group-title">{{ t('presets') }}</div>
+      <!-- 列出来的预设都能应用（只有前置任务设置的也算）；只有不支持当前控制器的
+           （PI v2.10.4）置灰、悬停说明，不隐藏 -->
       <MaaFWQueueCard
-        :panel="panel"
-        :base-path="basePath"
         v-for="template in presetTemplates"
         :key="template.preset.name"
         kind="preset"
@@ -38,10 +37,7 @@
         :disabled="template.unavailable"
       >
         <template #actions>
-          <a-tooltip
-            v-if="template.unavailable"
-            :title="t('presetUnavailable')"
-          >
+          <a-tooltip v-if="template.unavailable" :title="t('presetUnavailable')">
             <span class="preset-apply-disabled">
               <a-button type="primary" disabled>{{ t('apply') }}</a-button>
             </span>
@@ -63,7 +59,7 @@
 <script setup lang="ts">
 import { useOperationFeedback } from '../../shared/operationFeedback'
 import { panelTranslator } from '../../shared/translatePanel'
-import type { PluginPanelContext } from '@auto-mas/host'
+import { useQueuePanel } from './queuePanel'
 import type { MaaFWQueueTemplateView } from './maafwQueueTemplates'
 import type { MaaFWPresetTemplateView } from './maafwPresetQueue'
 import MaaFWQueueCard from './MaaFWQueueCard.vue'
@@ -73,9 +69,7 @@ import MaaFWQueueCard from './MaaFWQueueCard.vue'
  * 只管显示与交回动作。
  */
 
-const props = defineProps<{
-  panel: PluginPanelContext
-  basePath: string
+defineProps<{
   queueTemplates: MaaFWQueueTemplateView[]
   presetTemplates: MaaFWPresetTemplateView[]
 }>()
@@ -85,7 +79,7 @@ const emit = defineEmits<{
   applyPresetTemplate: [presetName: string]
 }>()
 
-const t = panelTranslator(props.panel)
+const t = panelTranslator(useQueuePanel())
 const { disabled } = useOperationFeedback()
 </script>
 

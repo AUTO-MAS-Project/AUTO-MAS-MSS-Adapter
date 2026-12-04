@@ -29,8 +29,6 @@
     <template v-if="activeTab === 'mine'">
       <div v-if="queueTemplates.length > 0" class="preset-section-modal">
         <MaaFWQueueCard
-          :panel="panel"
-          :base-path="basePath"
           v-for="template in queueTemplates"
           :key="template.name"
           kind="template"
@@ -72,8 +70,6 @@
 
     <div v-else class="preset-section-modal">
       <MaaFWQueueCard
-        :panel="panel"
-        :base-path="basePath"
         v-for="template in presetTemplates"
         :key="template.preset.name"
         kind="preset"
@@ -159,7 +155,6 @@ import MaaFWQueueChips from './MaaFWQueueChips.vue'
 
 const props = defineProps<{
   panel: PluginPanelContext
-  basePath: string
   open: boolean
   queueTemplates: MaaFWQueueTemplateView[]
   presetTemplates: MaaFWPresetTemplateView[]

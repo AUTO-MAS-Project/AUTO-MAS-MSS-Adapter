@@ -73,19 +73,16 @@ const missingSettings = computed(() => props.task ? [] : describeMaaFWMissingTas
     <template v-if="task">
       <TaskOptions
         :key="selectedTaskId"
-        :panel="panel"
         :options="preview.options"
         :names="names"
         :controller="controller"
         :resource="resource"
-        :base-path="preview.path"
         :values="values"
         :save="save"
       />
       <MaaFWTaskWeekdaysField
         v-if="task.entry !== 'MXU_PRETASK'"
         :key="selectedTaskId"
-        :t="t"
         :weekdays="maafwDisplayedTaskWeekdays(snapshot, selectedTaskId)"
         :disabled="disabled"
         class="selected-task-weekdays"
