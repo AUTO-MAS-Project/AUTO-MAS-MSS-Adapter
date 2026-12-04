@@ -239,5 +239,7 @@
   "plugins.mss_adapter.panel.plan.day": "Day",
   "plugins.mss_adapter.user.config.Info.Tag.label": "Account tags",
   "plugins.mss_adapter.config.user.Info.PlanMode.label": "Plan",
-  "plugins.mss_adapter.config.user.Info.IfActivityFirst.label": "Add \"Event quick battle\" automatically during events"
+  "plugins.mss_adapter.config.user.Info.IfActivityFirst.label": "Add \"Event quick battle\" automatically during events",
+  "plugins.mss_adapter.scripts.type.MSS": "MSS",
+  "plugins.mss_adapter.scripts.create.typeDesc.MSS": "Stella Sora automation"
 }

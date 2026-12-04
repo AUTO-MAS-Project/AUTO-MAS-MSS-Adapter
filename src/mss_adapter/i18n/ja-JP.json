@@ -239,5 +239,7 @@
   "plugins.mss_adapter.panel.plan.day": "ローテーション日",
   "plugins.mss_adapter.user.config.Info.Tag.label": "アカウントタグ",
   "plugins.mss_adapter.config.user.Info.PlanMode.label": "プラン",
-  "plugins.mss_adapter.config.user.Info.IfActivityFirst.label": "イベント期間中は「イベントクイックバトル」を自動で追加"
+  "plugins.mss_adapter.config.user.Info.IfActivityFirst.label": "イベント期間中は「イベントクイックバトル」を自動で追加",
+  "plugins.mss_adapter.scripts.type.MSS": "MSS",
+  "plugins.mss_adapter.scripts.create.typeDesc.MSS": "ステラソラの自動化"
 }
