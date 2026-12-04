@@ -63,24 +63,17 @@ const missingSettings = computed(() => props.task ? [] : describeMaaFWMissingTas
         </div>
         <div class="selected-task-meta">{{ meta }}</div>
       </div>
-      <ConfirmActionButton
-        risk="low"
-        tone="danger"
-        type="text"
-        size="small"
-        class="delete-task-button"
-        :title="t('confirmRemove')"
-        :ok-text="t('ok')"
-        :cancel-text="t('cancel')"
-        :disabled="disabled"
-        :confirm="remove"
-      >
-        <template #icon><DeleteOutlined /></template>
-        {{ t('deleteTask') }}
-      </ConfirmActionButton>
     </div>
 
     <template v-if="task">
+      <MaaFWTaskWeekdaysField
+        v-if="task.entry !== 'MXU_PRETASK'"
+        :key="selectedTaskId"
+        :weekdays="maafwDisplayedTaskWeekdays(snapshot, selectedTaskId)"
+        :disabled="disabled"
+        class="selected-task-weekdays"
+        @update="emit('weekdays', $event)"
+      />
       <TaskOptions
         :key="selectedTaskId"
         :options="preview.options"
@@ -89,14 +82,6 @@ const missingSettings = computed(() => props.task ? [] : describeMaaFWMissingTas
         :resource="resource"
         :values="values"
         :save="save"
-      />
-      <MaaFWTaskWeekdaysField
-        v-if="task.entry !== 'MXU_PRETASK'"
-        :key="selectedTaskId"
-        :weekdays="maafwDisplayedTaskWeekdays(snapshot, selectedTaskId)"
-        :disabled="disabled"
-        class="selected-task-weekdays"
-        @update="emit('weekdays', $event)"
       />
       <div v-if="task.description" class="selected-task-description">
         <div class="selected-task-description-label">{{ t('taskDescription') }}</div>
@@ -114,6 +99,21 @@ const missingSettings = computed(() => props.task ? [] : describeMaaFWMissingTas
         <span class="missing-task-setting-value">{{ row.value }}</span>
       </div>
     </div>
+    <ConfirmActionButton
+      risk="low"
+      tone="danger"
+      type="text"
+      size="small"
+      class="delete-task-button"
+      :title="t('confirmRemove')"
+      :ok-text="t('ok')"
+      :cancel-text="t('cancel')"
+      :disabled="disabled"
+      :confirm="remove"
+    >
+      <template #icon><DeleteOutlined /></template>
+      {{ t('deleteTask') }}
+    </ConfirmActionButton>
   </div>
   <div v-else class="task-option-empty">
     <NoData :description="t('chooseTask')" />
@@ -235,13 +235,13 @@ const missingSettings = computed(() => props.task ? [] : describeMaaFWMissingTas
   border-radius: 8px;
 }
 
-/* 标题行右侧的小号删除：标题再长也不把它挤下去 */
+/* 删除放在内容底部：危险操作不常驻标题行，与旧版位置一致 */
 .delete-task-button {
-  flex: none;
+  margin-top: 16px;
 }
 
-/* 运行日接在选项编辑器后面，间距同编辑器里各项之间 */
+/* 运行日在选项编辑器之前，间距同编辑器里各项之间 */
 .selected-task-weekdays {
-  margin-top: 16px;
+  margin-bottom: 16px;
 }
 </style>
