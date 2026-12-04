@@ -11,6 +11,7 @@ import MaaFWTaskWeekdaysField from './MaaFWTaskWeekdaysField.vue'
 import TaskOptions from './TaskOptions.vue'
 import { describeMaaFWMissingTaskSettings } from './maafwTaskChanges'
 import { maafwDisplayedTaskWeekdays } from './maafwTaskSnapshot'
+import { hideBrokenMaaFWIcon, showLoadedMaaFWIcon } from './maafwIconImage'
 import { queueImageUrl } from './queueImageUrl'
 
 type Values = MaaFWTaskSnapshot['taskOptions'][string]
@@ -45,7 +46,16 @@ const missingSettings = computed(() => props.task ? [] : describeMaaFWMissingTas
 <template>
   <div v-if="selectedTaskId" class="task-option-panel">
     <div class="selected-task-header">
-      <img v-if="icon" :src="icon" alt="" width="32" height="32" class="selected-task-icon" />
+      <img
+        v-if="icon"
+        :src="icon"
+        alt=""
+        width="32"
+        height="32"
+        class="selected-task-icon"
+        @error="hideBrokenMaaFWIcon"
+        @load="showLoadedMaaFWIcon"
+      />
       <div class="selected-task-heading">
         <div class="selected-task-title" :class="{ 'task-title-missing': !task }">
           {{ title.name }}
