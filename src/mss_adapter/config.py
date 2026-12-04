@@ -421,7 +421,8 @@ class MSSUserConfig(UserEntry):
     async def update(self, other: Self, *, check_visibility: bool = True) -> None:
         """整理并加密明确提交的任务快照，再原子写回账号配置。"""
         if not check_visibility or "TaskSnapshot" not in other.Task.model_fields_set:
-            await super().update(other, check_visibility=check_visibility)
+            async with config_manager.transaction():
+                await super().update(other, check_visibility=check_visibility)
             return
 
         from maafw_adapter_kit.config_signals import account_patch
