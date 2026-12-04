@@ -8,6 +8,8 @@
       width="16"
       height="16"
       class="case-icon"
+      @error="hideBrokenMaaFWIcon"
+      @load="showLoadedMaaFWIcon"
     />
     <span>{{ caseItem.label || caseItem.name }}</span>
   </span>
@@ -17,6 +19,7 @@
 import { computed } from 'vue'
 import { useMaaFWAssets } from './queuePanel'
 import type { MaaFWOptionCaseInfo } from '../../shared/types'
+import { hideBrokenMaaFWIcon, showLoadedMaaFWIcon } from './maafwIconImage'
 
 const props = defineProps<{
   caseItem: MaaFWOptionCaseInfo
