@@ -29,9 +29,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+from app.core.notify.lifecycle import NotificationTaskBase
+from auto_mas_core.adapters.script import point
 from auto_mas_core.host.config import config_manager
 from auto_mas_core.host.core import Notify, Publisher
-from app.core.notify.lifecycle import NotificationTaskBase
 from auto_mas_core.host.core_notify_task_content import (
     NOTIFY_SCREENSHOT_LIMIT,
     prepare_screenshot_images,
@@ -39,16 +40,18 @@ from auto_mas_core.host.core_notify_task_content import (
 )
 from auto_mas_core.host.core_ws import protocol
 from auto_mas_core.host.models_emulator import DeviceBase, DeviceProvider
-from auto_mas_core.host.models_notification_report import TaskResultData, TaskResultReport
+from auto_mas_core.host.models_notification_report import (
+    TaskResultData,
+    TaskResultReport,
+)
 from auto_mas_core.host.models_schema import WSTaskNoticeData
 from auto_mas_core.host.models_task import ScriptItem, UserItem
+from auto_mas_core.host.utils import TASK_MODE_ZH, get_logger
 from maafw_adapter_kit.backup_archive import (
     archive_mas_runtime_backup,
     archive_native_backup,
 )
-from maafw_native.architecture import (
-    describe_unsupported_architecture,
-)
+from maafw_adapter_kit.owner_entry import record_payload, write_or_raise
 from maafw_adapter_kit.project_texts import (
     BENIGN_SKIPS,
     SKIP_OCCUPIED,
@@ -61,7 +64,6 @@ from maafw_adapter_kit.run_notices import (
     signal_summary_title,
     user_results_text,
 )
-from maafw_adapter_kit.owner_entry import record_payload, write_or_raise
 from maafw_adapter_kit.services import (
     AGENT_ENV_RUNTIME_CHECK,
     AGENT_ENV_RUNTIME_ROUTE,
@@ -70,7 +72,6 @@ from maafw_adapter_kit.services import (
     PROJECT_FINISH,
     PROJECT_UPDATE_DISCOVER,
     PROJECT_UPDATE_UPDATE,
-    Operation,
     ProjectOpener,
     ProjectOpenResult,
     Reply,
@@ -84,18 +85,20 @@ from maafw_adapter_kit.services import (
     runtime_check_request,
     update_request,
 )
-from maafw_interface.runner.models import SERVER_MAINTENANCE
 from maafw_adapter_kit.signal_notice import (
     MaaFWSignalTracker,
     push_signal_notices,
 )
 from maafw_adapter_kit.telemetry_project import record_project_run
+from maafw_interface.runner.models import SERVER_MAINTENANCE
+from maafw_native.architecture import (
+    describe_unsupported_architecture,
+)
+
 from mss_adapter import config_view
 from mss_adapter.owner import OWNER
 from mss_adapter.services import PLUGIN_ID
 from mss_adapter.services import client as service_client
-from auto_mas_core.adapters.script import point
-from auto_mas_core.host.utils import TASK_MODE_ZH, get_logger
 
 if TYPE_CHECKING:  # pragma: no cover - 仅供类型检查，运行期不导入 maa
     from mss_adapter.account_run import MSSAccountRun
@@ -186,10 +189,6 @@ class MSSManager(NotificationTaskBase):
         self.project_update_logs: list[str] = []
         self._auto_update_mode: AutoUpdateMode = "Off"
         # 项目服务（打开 / 更新 / 环境确认 / 收尾 / 预下载的发现）：过程输出经 _on_project_event 回来。
-        # 收尾期间用户点了停止（_on_finalize_cancel_requested）：在途的更新 / 环境确认经 _stop 停下，
-        # 之后才开始的带 stop_requested 开始（原来项目会话的 stop()）。
-        self._project_stop_requested = False
-        self._project_ops: set[Operation] = set()
         # 打开项目成功时的租约（``view_path`` / ``interface_path`` / ``version``），运行前自检用。
         self._project_lease: Mapping[str, Any] | None = None
         # 只有 main_task 正常跑完全部用户才置位；取消/崩溃路径不跑运行后更新。
@@ -330,7 +329,9 @@ class MSSManager(NotificationTaskBase):
             try:
                 await callback(script_config)
             except BaseException as exc:
-                from auto_mas_core.host.utils_common_fluxdown_cli import FluxdownCancelUnconfirmed
+                from auto_mas_core.host.utils_common_fluxdown_cli import (
+                    FluxdownCancelUnconfirmed,
+                )
 
                 ticket = self.config_locks.pop(
                     config_view.script_uid(script_config), None
@@ -519,46 +520,19 @@ class MSSManager(NotificationTaskBase):
             data=WSTaskNoticeData(level=level, message=message),
         )
 
-    def _on_finalize_cancel_requested(self) -> None:
-        """收尾期间用户点了停止：让运行后更新 / 环境确认按停止处理（原来项目会话的 stop()）。
-
-        同步执行、不等：在途的更新 / 环境确认经共用库 ``Operation.stop()`` 发 ``_stop``；之后才开始
-        的带 ``stop_requested`` 开始（:meth:`_project_operation`）。
-        """
-
-        self._project_stop_requested = True
-        for operation in list(self._project_ops):
-            operation.stop()
-        if self.inner_task is not None and not self._inner_finalized:
-            self.inner_task.stopped_manually = True
-            self.inner_task._on_finalize_cancel_requested()
-
-    def _stop_seen(self) -> bool:
-        """用户已经要求停止（停在主任务里，或收尾进行中又点了停止）。"""
-
-        return self.stopped_manually or self._project_stop_requested
-
     async def _project_operation(
         self, family: str, request: Mapping[str, Any]
     ) -> Reply:
-        """跑一个能被「收尾期间停止」停下的项目长操作（运行前 / 后更新、环境确认）。"""
-
-        operation = service_client("项目更新").operation(
-            family, on_event=self._on_project_event
+        """项目操作自行响应取消，等服务确认停止并关闭作业后再传播取消。"""
+        return await service_client("项目更新").run(
+            family, request, on_event=self._on_project_event
         )
-        if self._project_stop_requested:
-            operation.stop()
-        self._project_ops.add(operation)
-        try:
-            return await operation.run(request)
-        finally:
-            self._project_ops.discard(operation)
 
     async def _post_run_view_maintenance(self) -> None:
         """收尾项目：组同步（只在账号全部正常跑完时做）、写穿巡检、原生日志备份清理。"""
 
         assert self.script_config is not None
-        sync_group = self._users_completed and not self._stop_seen()
+        sync_group = self._users_completed and not self.stopped_manually
         # 收尾项目（项目服务 finish_*）：组同步、写穿巡检、清本轮开始前轮转出来的原生日志备份
         reply = await service_client("收尾项目").run(
             PROJECT_FINISH,
@@ -739,6 +713,17 @@ class MSSManager(NotificationTaskBase):
                 if session is not None:
                     await session.release_account()
         self._users_completed = True
+        # 基类完成同一份保存、清理和汇报后，在可取消的主流程确认运行环境。
+        await self._run_final_task()
+        if (
+            self.execution.error is None
+            and self._post_run_env_confirm
+            and not self.stopped_manually
+        ):
+            try:
+                await self._ensure_project_environment("AfterRun")
+            except _ManagedRecordMissing as exc:
+                logger.warning(f"MFW 收尾时托管已不在，跳过运行环境确认：{exc}")
 
     async def _select_account_game(self, index: int, user_id: uuid.UUID) -> bool:
         """按账号选定游戏会话；选定失败时只把这个账号记异常并说明原因，返回 False。
@@ -953,17 +938,6 @@ class MSSManager(NotificationTaskBase):
                 maintenance_users=maintenance_users,
                 waiting_users=waiting_users,
             )
-
-        # 收尾组同步可能切到兄弟脚本已经更新的版本，报告发出后补充确认环境。
-        if not self._users_completed or self._stop_seen():
-            return
-        if self._post_run_env_confirm:
-            try:
-                await self._ensure_project_environment("AfterRun")
-            except _ManagedRecordMissing as exc:
-                # 收尾在保存账号配置并解锁之后：托管这时被删了，记一行、跳过这一步，不把本轮
-                # 结果改成异常（运行阶段读不到照旧抛）。旧路径拿手里的配置对象照常确认。
-                logger.warning(f"MFW 收尾时托管已不在，跳过运行环境确认：{exc}")
 
     async def _push_proxy_report(
         self,
