@@ -13,9 +13,15 @@
   </div>
 </template>
 
+<script lang="ts">
+import MarkdownIt from 'markdown-it'
+
+const markdown = new MarkdownIt({ html: true, linkify: true, breaks: true })
+markdown.linkify.set({ fuzzyLink: true })
+</script>
+
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Marked } from 'marked'
 import type { PluginPanelContext } from '@auto-mas/host'
 import { queueImageUrl } from './queueImageUrl'
 import { AppModal } from '@auto-mas/ui'
@@ -25,14 +31,13 @@ const props = defineProps<{
   openExternal: PluginPanelContext['openExternal']
   basePath: string
 }>()
-const markdown = new Marked({ breaks: true, async: false })
 const previewOpen = ref(false)
 const previewImage = ref('')
 
 const renderedHtml = computed(() => {
   const content = props.content?.trim()
   if (!content) return ''
-  return sanitizeHtml(markdown.parse(content, { async: false }))
+  return sanitizeHtml(markdown.render(content))
 })
 
 const allowedTags = new Set([

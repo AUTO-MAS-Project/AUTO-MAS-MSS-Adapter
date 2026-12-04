@@ -74,10 +74,18 @@ export function useQueueTemplates({
     return [{ preset, source, queue, chips, unavailable: !supported }]
   }))
 
+  async function confirmReplace() {
+    return (await panel.confirm({ message: t('confirmReplace') })).confirmed
+  }
+
+  async function confirmTemplateReplace() {
+    return snapshot.value.taskOrder.length === 0 || confirmReplace()
+  }
+
   function applyPresetTemplate(name: string) {
     return run(async () => {
       const item = presetTemplates.value.find(item => item.preset.name === name)
-      if (!item?.queue || item.unavailable || !((await panel.confirm({ message: t('confirmReplace') })).confirmed)) return
+      if (!item?.queue || item.unavailable || !(await confirmTemplateReplace())) return
       const { queue, source } = item
       const next = buildProjectPresetAppliedSnapshot(
         queue.entries, source.taskOptions, queue.pretasks, queue.pretaskEntries,
@@ -91,18 +99,24 @@ export function useQueueTemplates({
     })
   }
 
-  async function replaceQueue(source: MaaFWQueueSource) {
-    if (!((await panel.confirm({ message: t('confirmReplace') })).confirmed)) return false
+  async function saveQueueReplacement(source: MaaFWQueueSource) {
     const next = buildMaaFWQueueReplacement(source, snapshot.value, pretask, sourceContext.value.passwordFields)
     await saveQueue({ ...next, globalOptions: snapshot.value.globalOptions }, '')
     if (source.invalidCount) panel.notify('info', t('unavailableSkipped'))
+  }
+
+  async function replaceQueue(source: MaaFWQueueSource) {
+    if (!(await confirmReplace())) return false
+    await saveQueueReplacement(source)
     return true
   }
 
   function applyQueueTemplate(name: string) {
     return run(async () => {
       const template = queueTemplates.value.find(item => item.name === name)
-      if (template?.entries.length && await replaceQueue(template)) templateModalOpen.value = false
+      if (!template?.entries.length || !(await confirmTemplateReplace())) return
+      await saveQueueReplacement(template)
+      templateModalOpen.value = false
     })
   }
 
