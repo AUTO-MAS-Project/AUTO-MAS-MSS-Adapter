@@ -59,6 +59,8 @@ const allowedTags = new Set([
   'ol',
   'p',
   'pre',
+  's',
+  'del',
   'span',
   'strong',
   'table',
