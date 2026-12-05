@@ -6,18 +6,20 @@
 
 规则 L：本模块和它顶层的整条导入链里不出现别的插件包（三块积木、另两个专项）。三块服务插件只经服务调
 （``services.SLOT``：启用时绑宿主给的解析器、停用时解）；属主是专项共用库的新形 ``ConfigOwner``（``owner.OWNER``），
-经项目服务的 ``owner_register`` 登记；托管生命周期钩子与按配置的判定在 ``hooks`` 里。
+经项目服务的 ``owner_register`` 登记。共用库绑定配置集合信号，``hooks`` 判定游戏类型和桌面分身能力。
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import fields as _dataclass_fields
-from typing import Any
-
-from auto_mas_core import Config, ScriptAdapterPlugin, ScriptTypeDecl, TaskMode
+from auto_mas_core import (
+    Config,
+    ScriptAdapterPlugin,
+    ScriptTypeDecl,
+    TaskMode,
+)
 from auto_mas_core.host.utils import get_logger
 from fastapi import APIRouter
+from maafw_adapter_kit.config_signals import bind_config_signals, require_config_signals
 from maafw_adapter_kit.owner_entry import OwnerServiceMixin, owner_provides
 from maafw_adapter_kit.services import (
     PROJECT_OWNER_REGISTER,
@@ -41,19 +43,14 @@ _builtin = Config.ScriptConfig.entry_types.get("MSSConfig")
 if _builtin is not None and _builtin.__module__.startswith("app."):
     raise ImportError("当前 AUTO-MAS 仍内置 MFW / M9A / MSS，请换到让位分支")
 
-# 托管生命周期钩子、按配置判定游戏类型与桌面分身是 SDK 后补的出口；旧宿主上钩子不会被调用（新账号没有默认
-# 队列、保存时任务快照里的密码不加密），所以没有就拒绝加载。
-if not hasattr(ScriptAdapterPlugin, "on_script_cloned") or not {
-    "game_kind",
-    "desktop_session",
-} <= {field.name for field in _dataclass_fields(ScriptTypeDecl)}:
-    raise ImportError(
-        "当前 AUTO-MAS 版本过旧，缺少 MSS 专项要用的托管生命周期钩子，请升级 AUTO-MAS"
-    )
+# 旧宿主缺少这组能力时无法补默认队列，也无法安全保存账号快照。
+require_config_signals()
 
 
 router = APIRouter()
-router.include_router(panel_router, prefix=f"/api/plugin/{PLUGIN_ID}", include_in_schema=False)
+router.include_router(
+    panel_router, prefix=f"/api/plugin/{PLUGIN_ID}", include_in_schema=False
+)
 
 
 class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
@@ -101,12 +98,22 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
                 owner_register_request(_owner.MSS_OWNER, _owner.OWNER_SERVICE),
             )
             reply.expect_ok()
+            self._disconnect_config_signals = bind_config_signals(
+                Config.ScriptConfig,
+                MSSConfig,
+                MSSUserConfig,
+                owner=_owner.MSS_OWNER,
+                client=client,
+            )
         except BaseException:
             SLOT.unbind()
             raise
 
     async def on_disable(self) -> None:
         """项目服务还在就注销属主；失败只记 warning。最后解开服务槽。"""
+        if disconnect := getattr(self, "_disconnect_config_signals", None):
+            disconnect()
+            self._disconnect_config_signals = None
         try:
             # 项目服务已经不在就不用注销（同原来 services.get 拿不到时跳过）
             if self.services.get(PROJECT_OWNER_UNREGISTER) is not None:
@@ -128,26 +135,6 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
         return (
             [f"还有 {count} 个 MSS 托管正在运行，等它们结束后再操作"] if count else []
         )
-
-    # ── 托管生命周期钩子（宿主经本插件的调用门调，实现见 hooks） ──
-
-    async def prepare_user_update(
-        self, script: Any, user: Any, data: dict[str, Any]
-    ) -> Callable[[], None] | None:
-        await _hooks.prepare_user_update(script, user, data)
-        return None
-
-    async def prepare_user_read(self, script: Any, user_ids: list[str] | None) -> None:
-        await _hooks.prepare_user_read(script, user_ids)
-
-    async def on_user_added(self, script: Any, user: Any) -> None:
-        await _hooks.on_user_added(script, user)
-
-    async def on_script_cloned(self, source: Any, target: Any) -> None:
-        await _hooks.on_script_cloned(source, target)
-
-    async def on_script_removed(self, script_id: str) -> None:
-        await _hooks.on_script_removed(script_id)
 
 
 __all__ = ["Plugin"]
