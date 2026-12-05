@@ -82,10 +82,17 @@ export function useQueueTemplates({
     return snapshot.value.taskOrder.length === 0 || confirmReplace()
   }
 
+  // 预设会带上自己的全局选项，队列为空也可能覆盖用户已填的值
+  async function confirmPresetReplace() {
+    const overwritable =
+      snapshot.value.taskOrder.length > 0 || Object.keys(snapshot.value.globalOptions ?? {}).length > 0
+    return !overwritable || confirmReplace()
+  }
+
   function applyPresetTemplate(name: string) {
     return run(async () => {
       const item = presetTemplates.value.find(item => item.preset.name === name)
-      if (!item?.queue || item.unavailable || !(await confirmTemplateReplace())) return
+      if (!item?.queue || item.unavailable || !(await confirmPresetReplace())) return
       const { queue, source } = item
       const next = buildProjectPresetAppliedSnapshot(
         queue.entries, source.taskOptions, queue.pretasks, queue.pretaskEntries,
