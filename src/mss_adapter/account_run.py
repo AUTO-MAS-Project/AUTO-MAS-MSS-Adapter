@@ -7,7 +7,7 @@
 由 ``manager.MSSManager`` 每个账号建一个、直接调 ``main_task``，收尾经 ``_run_final_task``。
 写法照通用 MFW 的账号流程（``MaaFW/tools/embedded/runner_task``）逐段对应，差别只在 MSS 自己的几步：
 
-- 建计划分三段，都包在 ``check`` 原来那个 shield 循环里（用户这时停止，照样等这一整段做完）：
+- 建计划分三段，都包在 ``check`` 的 ``wait_until_settled`` 里（用户这时停止，照样等这一整段做完）：
   工作线程里读 interface、展开任务快照（规则表是空表）、取计划表今天那一格、``arrange.mss_arrange_head``；
   回到事件循环，前半段说要查时才 ``await stella.has_running_official_activity()``（每次运行最多查一次，
   出错同样算「无法构建运行计划」）；再进工作线程 ``arrange.mss_arrange_tail``、按排好的队列建计划、周期过滤、
@@ -36,70 +36,26 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from auto_mas_core.host.core import Notify, Publisher
+from auto_mas_core.adapters.script import begin_attempt, point
+from auto_mas_core.host.core import Notify
 from auto_mas_core.host.core_notify_task_content import (
     NOTIFY_SCREENSHOT_LIMIT,
     prepare_screenshot_images,
     screenshot_entries,
 )
-from auto_mas_core.host.core_ws import protocol
 from auto_mas_core.host.models_emulator import DeviceBase, DeviceInfo
 from auto_mas_core.host.models_notification import LocalNotice
 from auto_mas_core.host.models_schema import (
     HistoryAttachmentInput,
     HistorySnapshotStatistic,
     HistoryWrite,
-    WSTaskNoticeData,
 )
 from auto_mas_core.host.models_task import LogRecord, ScriptItem, TaskExecuteBase
 from auto_mas_core.host.services import execute_script_task
 from auto_mas_core.host.task_emulator_core import close_emulator
-from maafw_interface.controller_win32.service import (
-    WIN32_NO_WINDOW_RULES_MESSAGE,
-    controller_has_window_rules,
-    find_controller,
-)
-from maafw_interface.interface.agent_command import MaaFWAgentCommandPlan
-from maafw_interface.interface.models import MaaFWInterface
-from maafw_interface.interface.plan_rules import EMPTY_PLAN_RULES
-from maafw_interface.interface.preview import interface_display_name
-from maafw_interface.interface.service import MaaFWInterfaceService
-from maafw_native.project_runtime import (
-    describe_project_runtime_architecture_mismatch,
-)
-from maafw_interface.run_redaction import (
-    log_redaction_notice,
-    project_log_secret_variants,
-    run_secret_values,
-    secret_log_variants,
-)
-from maafw_interface.runner.models import (
-    SERVER_MAINTENANCE,
-    MaaFWRunPlan,
-    MaaFWRunResult,
-)
-from maafw_interface.runner.plan_transforms import (
-    PeriodRecords,
-    filter_period_once_tasks,
-    parse_period_records,
-    period_records_after,
-    skip_tasks_completed_this_run,
-)
-from maafw_interface.runner.resource_failure import describe_resource_failure
-from maafw_interface.runner.run_events import (
-    CATEGORY_SIGNAL,
-    STAGE_CLIENT,
-    STAGE_PRETASK,
-)
-from maafw_interface.runner.run_plan import MaaFWRunPlanError
-from maafw_interface.runner.task_selection import (
-    MaaFWSnapshotExpansion,
-    MaaFWSnapshotInspection,
-    build_arranged_plan,
-    describe_plan_failure,
-    expand_task_snapshot,
-    inspect_task_snapshot,
-)
+from auto_mas_core.host.utils import UTC4, get_logger, power
+from auto_mas_core.host.utils_common_process_scope import current_process_scope
+from auto_mas_core.services import wait_until_settled
 from maafw_adapter_kit.attempt_ledger import MaaFWAttemptLedger
 from maafw_adapter_kit.device_state import (
     MaaFWAdbDeviceState,
@@ -121,6 +77,38 @@ from maafw_adapter_kit.proxy_quota import (
     proxy_day_rolled,
     proxy_today,
     success_settlement,
+)
+from maafw_adapter_kit.run_messages import (
+    MISSING_TASK_NOTICE_PREFIX,
+    completed_result_log_lines,
+    describe_failed_result,
+    format_completed_task_labels,
+    format_run_overview_log,
+    format_user_log_line,
+    period_all_done_message,
+    record_event_point,
+    remaining_done_message,
+    result_task_labels,
+    retry_skip_log_lines,
+    signal_attempt_facts,
+)
+from maafw_adapter_kit.run_notices import (
+    statistics_mark,
+    statistics_title,
+    success_notice_text,
+)
+from maafw_adapter_kit.run_record import RUN_RECORD_HISTORY_KEY
+from maafw_adapter_kit.run_settings import (
+    load_json_dict,
+    load_script_hotkeys,
+    loop_guard,
+    task_time_limits,
+)
+from maafw_adapter_kit.run_verdict import (
+    VERDICT_SIGNAL,
+    VERDICT_SUCCEEDED,
+    MaaFWWorkstationLocked,
+    judge_attempt,
 )
 from maafw_adapter_kit.services import (
     PROJECT_CONTEXT,
@@ -161,44 +149,59 @@ from maafw_adapter_kit.services import (
     script_request,
     unavailable_message,
 )
-from maafw_adapter_kit.run_messages import (
-    MISSING_TASK_NOTICE_PREFIX,
-    completed_result_log_lines,
-    describe_failed_result,
-    format_completed_task_labels,
-    format_run_overview_log,
-    format_user_log_line,
-    period_all_done_message,
-    record_event_point,
-    remaining_done_message,
-    result_task_labels,
-    retry_skip_log_lines,
-    signal_attempt_facts,
-)
-from maafw_adapter_kit.run_notices import (
-    statistics_mark,
-    statistics_title,
-    success_notice_text,
-)
-from maafw_adapter_kit.run_record import RUN_RECORD_HISTORY_KEY
-from maafw_adapter_kit.run_settings import (
-    load_json_dict,
-    load_script_hotkeys,
-    loop_guard,
-    task_time_limits,
-)
-from maafw_adapter_kit.run_verdict import (
-    VERDICT_SIGNAL,
-    VERDICT_SUCCEEDED,
-    MaaFWWorkstationLocked,
-    judge_attempt,
-)
 from maafw_adapter_kit.signal_notice import (
     MAINTENANCE_LAST_STATUS,
     MAINTENANCE_SKIP_MESSAGE,
     SIGNAL_USER_MESSAGES,
     MaaFWSignalTracker,
 )
+from maafw_interface.controller_win32.service import (
+    WIN32_NO_WINDOW_RULES_MESSAGE,
+    controller_has_window_rules,
+    find_controller,
+)
+from maafw_interface.interface.agent_command import MaaFWAgentCommandPlan
+from maafw_interface.interface.models import MaaFWInterface
+from maafw_interface.interface.plan_rules import EMPTY_PLAN_RULES
+from maafw_interface.interface.preview import interface_display_name
+from maafw_interface.interface.service import MaaFWInterfaceService
+from maafw_interface.run_redaction import (
+    log_redaction_notice,
+    project_log_secret_variants,
+    run_secret_values,
+    secret_log_variants,
+)
+from maafw_interface.runner.models import (
+    SERVER_MAINTENANCE,
+    MaaFWRunPlan,
+    MaaFWRunResult,
+)
+from maafw_interface.runner.plan_transforms import (
+    PeriodRecords,
+    filter_period_once_tasks,
+    parse_period_records,
+    period_records_after,
+    skip_tasks_completed_this_run,
+)
+from maafw_interface.runner.resource_failure import describe_resource_failure
+from maafw_interface.runner.run_events import (
+    CATEGORY_SIGNAL,
+    STAGE_CLIENT,
+    STAGE_PRETASK,
+)
+from maafw_interface.runner.run_plan import MaaFWRunPlanError
+from maafw_interface.runner.task_selection import (
+    MaaFWSnapshotExpansion,
+    MaaFWSnapshotInspection,
+    build_arranged_plan,
+    describe_plan_failure,
+    expand_task_snapshot,
+    inspect_task_snapshot,
+)
+from maafw_native.project_runtime import (
+    describe_project_runtime_architecture_mismatch,
+)
+
 from mss_adapter import config_view
 from mss_adapter.arrange import (
     MSSArrangeState,
@@ -207,18 +210,15 @@ from mss_adapter.arrange import (
 )
 from mss_adapter.rules import MSS_SKIP_ON_RETRY
 from mss_adapter.services import client as service_client
-from auto_mas_core.adapters.script import begin_attempt, point
-from auto_mas_core.host.utils import UTC4, get_logger, power
-from auto_mas_core.host.utils_common_process_scope import current_process_scope
 
 # 与通用 MFW 的账号流程同名：app.log 的检索习惯不变
 logger = get_logger("MaaFW 插件自动代理")
 
 
 def _format_maafw() -> Any:
-    """宿主的 MFW 统计通知格式（``app.core.notify.formats.maafw``，SDK 未公开）：用到时现导入。"""
+    """经 SDK 取得宿主的 MFW 统计通知格式，用到时现导入。"""
 
-    import app.core.notify.formats.maafw as module
+    import auto_mas_core.host.core_notify_formats_maafw as module
 
     return module
 
@@ -415,22 +415,9 @@ class MSSAccountRun(TaskExecuteBase):
                 # 后半段线程里调运行服务的同步操作（desktop_check）：解析器在这里于事件循环上取好，线程里
                 # 每次调用、每次重试都经它现取服务
                 thread_client = self._thread_client()
-                build_task = asyncio.create_task(
+                state = await wait_until_settled(
                     self._load_run_state(send_plan_log, thread_client)
                 )
-                try:
-                    state = await asyncio.shield(build_task)
-                except asyncio.CancelledError:
-                    while not build_task.done():
-                        try:
-                            await asyncio.shield(build_task)
-                        except asyncio.CancelledError:
-                            continue
-                        except Exception:
-                            break
-                    with suppress(Exception):
-                        build_task.result()
-                    raise
                 (
                     self.interface_model,
                     self.base_run_plan,
@@ -456,8 +443,10 @@ class MSSAccountRun(TaskExecuteBase):
                 return MAINTENANCE_SKIP_MESSAGE
 
             if self.run_plan.controllerType == "Adb":
-                emulator_id = config_view.emulator_target(self.script_config)
-                emulator_index = config_view.emulator_device(self.script_config)
+                emulator_id = config_view.emulator_target(self.cur_user_config)
+                emulator_index = config_view.emulator_device(
+                    self.cur_user_config, device=self.device
+                )
                 if emulator_id == "-" or emulator_index in ("", "-"):
                     await self.cur_user_item.set_state(status="异常")
                     return (
@@ -517,15 +506,11 @@ class MSSAccountRun(TaskExecuteBase):
             )
             # 项目被占用不逐个弹窗
             if self.cur_user_item.status == "异常" and not self.project_busy_skipped:
-                await Publisher.send(
-                    id=self.task_info.task_id,
-                    type=protocol.TASK_NOTICE,
-                    data=WSTaskNoticeData(
-                        level="error",
-                        message=(
-                            f"账号 {self.cur_user_item.name} 检查未通过: "
-                            f"{self.check_result}"
-                        ),
+                await self.send_notice(
+                    level="error",
+                    message=(
+                        f"账号 {self.cur_user_item.name} 检查未通过: "
+                        f"{self.check_result}"
                     ),
                 )
             if self.maintenance_skipped or self.project_busy_skipped:
@@ -655,11 +640,7 @@ class MSSAccountRun(TaskExecuteBase):
                     )
                 if self.cur_user_log is not None:
                     await self.cur_user_log.set_state(status=message)
-                await Publisher.send(
-                    id=self.task_info.task_id,
-                    type=protocol.TASK_NOTICE,
-                    data=WSTaskNoticeData(level="error", message=message),
-                )
+                await self.send_notice(level="error", message=message)
                 if not verdict.retry:
                     break
                 previous_failure = message
@@ -895,13 +876,9 @@ class MSSAccountRun(TaskExecuteBase):
         logger.exception(f"MaaFW 内置运行任务出现异常: {e}")
         await self._mark_user_crashed(e)
         try:
-            await Publisher.send(
-                id=self.task_info.task_id,
-                type=protocol.TASK_NOTICE,
-                data=WSTaskNoticeData(
-                    level="error",
-                    message=f"MaaFW 内置运行任务出现异常: {e}",
-                ),
+            await self.send_notice(
+                level="error",
+                message=f"MaaFW 内置运行任务出现异常: {e}",
             )
         except Exception:
             pass
@@ -937,7 +914,7 @@ class MSSAccountRun(TaskExecuteBase):
     ) -> tuple[MaaFWInterface, MaaFWRunPlan, MaaFWRunPlan, str | None]:
         """建这一轮的计划：工作线程（前半段）→ 事件循环（按需查一次活动排期）→ 工作线程（后半段）。
 
-        ``check`` 用原来那个 shield 循环等这整个协程：用户这时点停止，照样等它做完。``thread_client``
+        ``check`` 用 ``wait_until_settled`` 等待整个协程：用户这时点停止，照样等它做完。``thread_client``
         是给后半段工作线程调运行服务同步操作（``desktop_check``）用的客户端（:meth:`_thread_client`）。
         """
 
@@ -970,7 +947,7 @@ class MSSAccountRun(TaskExecuteBase):
         )
         selected_preset = config_view.selected_preset(self.cur_user_config)
         controller_name, resource_name = config_view.run_selection(
-            self.script_config, interface_model
+            self.script_config, interface_model, device=self.device
         )
         effective_preset = (
             selected_preset if selected_preset and not task_snapshot else None
@@ -1094,7 +1071,9 @@ class MSSAccountRun(TaskExecuteBase):
             # MAS 管不管启动游戏、管的话缺什么配置（运行服务的同步操作 desktop_check，读盘）
             checked = thread_client.call_sync(
                 RUNNER_DESKTOP_CHECK,
-                desktop_check_request(config_view.desktop_spec(self.script_config)),
+                desktop_check_request(
+                    config_view.desktop_spec(self.script_config, device=self.device)
+                ),
             )
             if checked.failed:
                 raise RuntimeError(checked.message)
@@ -1120,8 +1099,10 @@ class MSSAccountRun(TaskExecuteBase):
         if plan.controllerType == "Adb":
             state = self._adb_state
             address, device_info = await self._resolve_adb_address()
-            emulator_id = str(config_view.emulator_target(self.script_config) or "")
-            device_uid = config_view.emulator_device(self.script_config)
+            emulator_id = str(config_view.emulator_target(self.cur_user_config) or "")
+            device_uid = config_view.emulator_device(
+                self.cur_user_config, device=self.device
+            )
             # MSS 没有运行前登录：宿主没定下 adb 路径时也不去问 Toolkit
             paths = self._dispatched(
                 await runner.call(
@@ -1135,6 +1116,7 @@ class MSSAccountRun(TaskExecuteBase):
                         host_adb_path=state.adb_path,
                         ask_toolkit="never",
                     ),
+                    device=self.device,
                 )
             )
             state.adb_path = paths.get("host_adb_path")
@@ -1158,6 +1140,7 @@ class MSSAccountRun(TaskExecuteBase):
                         configured_screencap_methods=screencap_methods,
                         configured_input_methods=input_methods,
                     ),
+                    device=self.device,
                 )
             )
             state.profile = dict(configured["profile"])
@@ -1173,9 +1156,7 @@ class MSSAccountRun(TaskExecuteBase):
                     RUNNER_DEVICE_WIN32_CONFIG,
                     device_win32_config_request(
                         controller=controller,
-                        configured_hwnd=config_view.configured_hwnd(
-                            self.script_config
-                        ),
+                        configured_hwnd=config_view.configured_hwnd(self.script_config),
                         configured_screencap_method=screencap,
                         configured_mouse_method=mouse,
                         configured_keyboard_method=keyboard,
@@ -1203,7 +1184,9 @@ class MSSAccountRun(TaskExecuteBase):
         if self.emulator_manager is None:
             raise RuntimeError("当前 controller 需要 ADB，请在托管管理页选择模拟器")
 
-        emulator_index = config_view.emulator_device(self.script_config)
+        emulator_index = config_view.emulator_device(
+            self.cur_user_config, device=self.device
+        )
         if emulator_index in ("", "-"):
             raise RuntimeError("当前 controller 需要 ADB，请在托管管理页选择模拟器实例")
 
@@ -1298,7 +1281,7 @@ class MSSAccountRun(TaskExecuteBase):
             extra_env=extra_env,
             # 桌面分身目标由运行服务在这次调用里读（current ContextVar）；ModAVD 给模拟器 id
             avd_emulator_id=(
-                str(config_view.emulator_target(self.script_config) or "")
+                str(config_view.emulator_target(self.cur_user_config) or "")
                 if profile is not None and profile.get("emulator_type") == "avd"
                 else None
             ),
@@ -1323,7 +1306,7 @@ class MSSAccountRun(TaskExecuteBase):
         )
         self._plan_op = operation
         try:
-            reply = await operation.run(request)
+            reply = await operation.run(request, device=self.device)
         finally:
             if self._plan_op is operation:
                 self._plan_op = None
@@ -1335,7 +1318,8 @@ class MSSAccountRun(TaskExecuteBase):
         """脚本专用 adb server 的进程环境（``host_client.script_adb_env``）。"""
 
         return await script_adb_env(
-            self.emulator_manager, config_view.emulator_device(self.script_config)
+            self.emulator_manager,
+            config_view.emulator_device(self.cur_user_config, device=self.device),
         )
 
     def _on_service_log(
@@ -1368,7 +1352,9 @@ class MSSAccountRun(TaskExecuteBase):
             name, state = task_point
             point(self, "special", key=name, state=state)
         if self._ledger.current_has_success():
-            from auto_mas_core.host.core_script_update_queue import report_script_task_completed
+            from auto_mas_core.host.core_script_update_queue import (
+                report_script_task_completed,
+            )
 
             report_script_task_completed()
 
@@ -1576,7 +1562,7 @@ class MSSAccountRun(TaskExecuteBase):
         fields = self._controller_fields()
         request = desktop_launch_request(
             self._require_account(),
-            config_view.desktop_spec(self.script_config),
+            config_view.desktop_spec(self.script_config, device=self.device),
             fields["controller"],
         )
         request["controller_name"] = fields["controller_name"]
@@ -1662,7 +1648,9 @@ class MSSAccountRun(TaskExecuteBase):
         if not self._desktop_opened and not self.opened_emulator:
             return False
         # 只在真正要重启 MAS 自己启动的客户端时撤销预下载资格。
-        from auto_mas_core.host.core_script_update_queue import report_script_task_retrying
+        from auto_mas_core.host.core_script_update_queue import (
+            report_script_task_retrying,
+        )
 
         await report_script_task_retrying()
         self._append_log("本轮失败，关闭由 MAS 启动的游戏/模拟器，下一轮重新启动")
@@ -1696,7 +1684,9 @@ class MSSAccountRun(TaskExecuteBase):
         reply = await self._quit_game(
             desktop_quit_request(
                 self._account,
-                config_view.desktop_spec(self.script_config, for_close=True),
+                config_view.desktop_spec(
+                    self.script_config, for_close=True, device=self.device
+                ),
                 mode="retry",
             )
         )
@@ -1712,7 +1702,9 @@ class MSSAccountRun(TaskExecuteBase):
         fields = self._controller_fields()
         request = desktop_quit_request(
             self._account,
-            config_view.desktop_spec(self.script_config, for_close=True),
+            config_view.desktop_spec(
+                self.script_config, for_close=True, device=self.device
+            ),
             mode="final",
             controller=fields["controller"],
             controller_type=plan.controllerType if plan is not None else None,
@@ -2081,13 +2073,9 @@ class MSSAccountRun(TaskExecuteBase):
         except Exception as exc:
             logger.opt(exception=True).warning(f"推送 MaaFW 统计信息时出现异常: {exc}")
             with suppress(Exception):
-                await Publisher.send(
-                    id=self.task_info.task_id,
-                    type=protocol.TASK_NOTICE,
-                    data=WSTaskNoticeData(
-                        level="error",
-                        message=f"推送 MaaFW 统计信息时出现异常: {exc}",
-                    ),
+                await self.send_notice(
+                    level="error",
+                    message=f"推送 MaaFW 统计信息时出现异常: {exc}",
                 )
 
     async def _send_success_notify(self) -> None:

@@ -1,7 +1,7 @@
 <template>
   <div class="maafw-description-view">
     <div v-if="renderedHtml" @click="handleContentClick" v-html="renderedHtml" />
-    <AppModal v-if="previewOpen" v-model:open="previewOpen" footer="none" width="80%">
+    <AppModal v-if="previewOpen" v-model:open="previewOpen" wrap-class-name="mas-plugin-mss_adapter" footer="none" width="80%">
       <img
         v-if="previewImage"
         :src="previewImage"

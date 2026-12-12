@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { selectPopup } from '../../shared/popup'
 import { ref, watch } from 'vue'
 import { difficultyLimit, type PlanKey } from './planSlots'
 
@@ -43,6 +44,7 @@ function commitFightTimes() {
 <template>
   <a-select
     v-if="field === 'TribulationStage'"
+    v-bind="selectPopup"
     size="large"
     :value="slotValue.TribulationStage"
     :disabled="disabled"
@@ -57,6 +59,7 @@ function commitFightTimes() {
 
   <a-select
     v-else-if="field === 'Difficulty'"
+    v-bind="selectPopup"
     size="large"
     :value="slotValue.Difficulty"
     :disabled="disabled || slotValue.SkipDifficulty"

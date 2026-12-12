@@ -1,6 +1,7 @@
 <template>
   <AppModal
     v-model:open="openModel"
+    wrap-class-name="mas-plugin-mss_adapter"
     :title="t('queueTemplate')"
     footer="none"
     :width="720"
@@ -45,7 +46,7 @@
             >
               {{ t('apply') }}
             </a-button>
-            <a-dropdown :trigger="['click']">
+            <a-dropdown v-bind="dropdownPopup" :trigger="['click']">
               <a-button :disabled="disabled" :aria-label="t('more')">
                 <template #icon>
                   <EllipsisOutlined />
@@ -102,6 +103,7 @@
 
   <AppModal
     v-model:open="nameDialogOpen"
+    wrap-class-name="mas-plugin-mss_adapter"
     size="sm"
     layer="nested"
     :title="
@@ -135,6 +137,7 @@
 </template>
 
 <script setup lang="ts">
+import { dropdownPopup } from '../../shared/popup'
 import { panelTranslator } from '../../shared/translatePanel'
 import type { PluginPanelContext } from '@auto-mas/host'
 import { useOperationFeedback } from '../../shared/operationFeedback'

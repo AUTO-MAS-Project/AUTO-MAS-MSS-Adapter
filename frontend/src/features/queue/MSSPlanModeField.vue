@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { selectPopup } from '../../shared/popup'
 import { QuestionCircleOutlined } from '@ant-design/icons-vue'
 
 defineProps<{
@@ -22,6 +23,7 @@ const emit = defineEmits<{ change: [mode: string] }>()
       </a-tooltip>
     </template>
     <a-select
+      v-bind="selectPopup"
       size="large"
       :value="mode"
       :disabled="disabled"
