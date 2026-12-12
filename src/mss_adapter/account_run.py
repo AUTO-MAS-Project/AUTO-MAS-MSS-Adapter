@@ -416,7 +416,9 @@ class MSSAccountRun(TaskExecuteBase):
                 # 每次调用、每次重试都经它现取服务
                 thread_client = self._thread_client()
                 state = await wait_until_settled(
-                    self._load_run_state(send_plan_log, thread_client)
+                    asyncio.ensure_future(
+                        self._load_run_state(send_plan_log, thread_client)
+                    )
                 )
                 (
                     self.interface_model,
