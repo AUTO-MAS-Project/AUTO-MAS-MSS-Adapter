@@ -1,6 +1,8 @@
 """验证MSS 的编辑块、原生前端产物挂载和 wheel 分发。"""
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 from shutil import copy2, copytree
 from tempfile import TemporaryDirectory
@@ -32,6 +34,30 @@ SOURCE = Path(__file__).resolve().parents[1]
 PACKAGE = Path(mss_adapter.__file__).resolve().parent
 PAGES = {"script", "user", "plan"}
 LOCALES = ("zh-CN", "en-US", "ja-JP")
+
+
+def test_offline_rules_and_host_exports(tmp_path):
+    """纯规则工具无须启动宿主，宿主仍能从包根读到同一份声明。"""
+    import auto_mas_core
+    import maafw_interface
+
+    assert mss_adapter.PLUGIN is Adapter
+    assert mss_adapter.PLUGIN_API_VERSION == auto_mas_core.PLUGIN_API_VERSION
+    paths = [str(PACKAGE.parent), str(Path(maafw_interface.__file__).resolve().parents[1])]
+    subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            "import sys; sys.path[:0] = sys.argv[1:]; "
+            "from mss_adapter import rules, arrange; "
+            "assert rules.TYPE_KEY == 'MSS' and callable(arrange.mss_arrange_head); "
+            "assert not {'app', 'auto_mas_core', 'mss_adapter.plugin'} & sys.modules.keys()",
+            *paths,
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
 
 
 async def mount_frontend(monkeypatch, *, script_payload=None):

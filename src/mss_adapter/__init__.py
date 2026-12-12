@@ -11,8 +11,24 @@ MSS 托管跑本包自己的两层流程（``manager.MSSManager`` → ``account_
 ``owner.py``，服务槽在 ``services.py``，配置类在 ``config.py``。
 """
 
-from auto_mas_core import PLUGIN_API_VERSION
+from typing import TYPE_CHECKING
 
-from .plugin import Plugin as PLUGIN
+if TYPE_CHECKING:
+    from auto_mas_core import PLUGIN_API_VERSION
+
+    from .plugin import Plugin as PLUGIN
 
 __all__ = ["PLUGIN", "PLUGIN_API_VERSION"]
+
+
+def __getattr__(name: str):
+    """只在宿主读取插件声明时加载 SDK，离线排队列只需解析库。"""
+    if name == "PLUGIN":
+        from .plugin import Plugin
+
+        return Plugin
+    if name == "PLUGIN_API_VERSION":
+        from auto_mas_core import PLUGIN_API_VERSION
+
+        return PLUGIN_API_VERSION
+    raise AttributeError(name)

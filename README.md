@@ -9,13 +9,12 @@ MSS（MaaStellaSora / 星塔旅人）专项插件：MSS 托管、账号与 MSS �
 （`maafw_project_update`、`maafw_agent_env`、`maafw_runner`，只经它们的服务调，不 import 它们的模块），判定、记账、文案等
 取专项共用库（`maafw_adapter_kit`）和两块解析库（`maafw_interface`、`maafw_native`）。
 
-**0.1.0 是联调版**，允许带已知问题发布，清单见下文。
+离线工具可以只导入 `mss_adapter.rules` 和 `mss_adapter.arrange`。读取插件声明时才加载宿主 SDK。
 
 ## 依赖与安装
 
-- 宿主：已让出内置 MFW / M9A / MSS 的 AUTO-MAS（联调分支，见开工文档 §5）。宿主仍内置 MSS 时，加载本插件会报
-  「当前 AUTO-MAS 仍内置 MFW / M9A / MSS，请换到让位分支」。
-- 插件服务：`requires` 按 MFW 服务化方案写全三个专项共有的 70 个服务操作名（专项共用库的常量拼成），三块积木插件
+- 使用已移除内置 MSS 的宿主，SDK 和共享包版本见 [pyproject.toml](pyproject.toml)。
+- `requires` 通过专项共用库声明服务依赖，三个服务插件
   都要先启用。经服务调的都经 `services.SLOT`（插件启用时绑宿主给的解析器、停用时解，管理器、账号流程、钩子从槽里现取）。
 - 提供服务：属主服务 `maafw.owner.mss_adapter.v1.<操作>` 由专项共用库的 `ConfigOwner` 和 `OwnerServiceMixin` 实现，
   启用时经项目服务 `maafw.project.v1.owner_register` 登记、停用时 `owner_unregister`。启用失败时撤销本实例的登记并断开信号订阅。
@@ -85,15 +84,14 @@ L3 收尾，不再被覆盖成「完成」；管理器回调出错时也记「�
 **行为上的简化**（开工文档 §5.2、§8）：
 
 - 执行入口仍是「L3 外壳 + 沿用的管理器」，L3 的账号循环与 `can_run_user` 不用。
-- 配置备份恢复不可用（恢复池与路由没搬，宿主 `seams/restore_service` 那一套要按 SDK 的恢复基座重写）；账号页「打开配置
-  目录」没有 `info.config_path`。
+- 账号编辑器已接入 MAS 账号配置和原生项目两个恢复池。原生恢复在写入结束后才释放项目预约。
 - 「仅更新」模式对插件类型不走插件路径。
 - 托管与账号载荷从 `UserData` 变成 `users`，多了小写的 `info`；前端是否都读得到没有核实。
 - 预下载：L2 把交付的路径写进任务参数 `prefetch_paths`，管理器组运行前更新（`update_*`）的请求时照旧从参数里取（读代码
   推断，没实跑）。
 ## 测试
 
-单元测试只留本地（`tests/` 已写进 `.gitignore`）。
+在已安装依赖并能导入配套宿主的环境运行 `python -m pytest -q tests`。回归覆盖离线规则导入、面板挂载、托管信号、队列导入、配置恢复和取消收尾。
 
 ## 发布
 
