@@ -31,20 +31,18 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 from auto_mas_core.adapters.script import point
 from auto_mas_core.host.config import config_manager
-from auto_mas_core.host.core import Notify, Publisher
+from auto_mas_core.host.core import Notify
 from auto_mas_core.host.core_notify_lifecycle import NotificationTaskBase
 from auto_mas_core.host.core_notify_task_content import (
     NOTIFY_SCREENSHOT_LIMIT,
     prepare_screenshot_images,
     screenshot_entries,
 )
-from auto_mas_core.host.core_ws import protocol
 from auto_mas_core.host.models_emulator import DeviceBase, DeviceProvider
 from auto_mas_core.host.models_notification_report import (
     TaskResultData,
     TaskResultReport,
 )
-from auto_mas_core.host.models_schema import WSTaskNoticeData
 from auto_mas_core.host.models_task import ScriptItem, UserItem
 from auto_mas_core.host.utils import TASK_MODE_ZH, get_logger
 from maafw_adapter_kit.backup_archive import (
@@ -505,15 +503,6 @@ class MSSManager(NotificationTaskBase):
 
         return _managed_record(str(self.script_info.script_id))
 
-    async def _notify_update(
-        self, level: Literal["info", "warning", "error"], message: str
-    ) -> None:
-        await Publisher.send(
-            id=self.task_info.task_id,
-            type=protocol.TASK_NOTICE,
-            data=WSTaskNoticeData(level=level, message=message),
-        )
-
     async def _project_operation(
         self, family: str, request: Mapping[str, Any]
     ) -> Reply:
@@ -588,7 +577,9 @@ class MSSManager(NotificationTaskBase):
             return
         notice = reply.get("notice")
         if isinstance(notice, Mapping):
-            await self._notify_update(notice["level"], str(notice["message"]))
+            await self.send_notice(
+                level=notice["level"], message=str(notice["message"])
+            )
 
     # ------------------------------------------------------------------
     # 主流程
@@ -599,12 +590,8 @@ class MSSManager(NotificationTaskBase):
         if self.check_result != "Pass":
             benign = self.check_result in BENIGN_SKIPS
             await self.script_info.set_state(status="跳过" if benign else "异常")
-            await Publisher.send(
-                id=self.task_info.task_id,
-                type=protocol.TASK_NOTICE,
-                data=WSTaskNoticeData(
-                    level="warning" if benign else "error", message=self.check_result
-                ),
+            await self.send_notice(
+                level="warning" if benign else "error", message=self.check_result
             )
             return
 
@@ -705,9 +692,7 @@ class MSSManager(NotificationTaskBase):
             finally:
                 from auto_mas_core.services import wait_until_settled
 
-                await wait_until_settled(
-                    asyncio.create_task(self._release_account_game())
-                )
+                await wait_until_settled(self._release_account_game())
         self._users_completed = True
         # 基类完成同一份保存、清理和汇报后，在可取消的主流程确认运行环境。
         await self._run_final_task()
@@ -804,11 +789,7 @@ class MSSManager(NotificationTaskBase):
         if self.script_info.status == "等待":
             await self.script_info.set_state(status="运行")
         await self.script_info.set_log(message)
-        await Publisher.send(
-            id=self.task_info.task_id,
-            type=protocol.TASK_NOTICE,
-            data=WSTaskNoticeData(level="error", message=message),
-        )
+        await self.send_notice(level="error", message=message)
 
     def _reclaim_unused_update_logs(self) -> None:
         """这位用户没进入运行时，运行前更新的日志拿回来交给下一位用户。"""
@@ -1030,12 +1011,8 @@ class MSSManager(NotificationTaskBase):
             )
         except Exception as exc:  # noqa: BLE001
             logger.opt(exception=True).warning(f"推送 MFW 代理结果时出现异常: {exc}")
-            await Publisher.send(
-                id=self.task_info.task_id,
-                type=protocol.TASK_NOTICE,
-                data=WSTaskNoticeData(
-                    level="error", message=f"推送 MFW 代理结果时出现异常: {exc}"
-                ),
+            await self.send_notice(
+                level="error", message=f"推送 MFW 代理结果时出现异常: {exc}"
             )
 
     async def _push_signal_notices(self) -> None:

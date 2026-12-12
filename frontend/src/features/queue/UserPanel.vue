@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { dropdownPopup } from '../../shared/popup'
+import { DEFAULT_DROPDOWN_OVERLAY_STYLE, resolvePluginPopupContainer } from '@auto-mas/controls'
+import { restoreMaaFWShellGlobalInputs } from './maafwGlobalOptions'
 import type { PluginPanelContext } from '@auto-mas/host'
 import { provideOperationFeedback } from '../../shared/operationFeedback'
 import { panelTranslator } from '../../shared/translatePanel'
@@ -107,7 +110,7 @@ const renameOpen = ref(false)
 const renameTaskId = ref('')
 const labelDraft = ref('')
 const addTaskPath = ref<string[]>([])
-const menuColumnStyle = { minWidth: '180px' }
+const menuColumnStyle = { ...DEFAULT_DROPDOWN_OVERLAY_STYLE, minWidth: '180px' }
 
 onBeforeUnmount(panel.onConfigReloaded(() => {
   importedSnapshot.value = undefined
@@ -475,8 +478,15 @@ const {
   },
 })
 
-function onShellImported(next: MaaFWTaskSnapshot) {
-  importedSnapshot.value = next
+function onShellImported(next: MaaFWTaskSnapshot, maskedGlobalInputs: Record<string, string[]>) {
+  importedSnapshot.value = {
+    ...next,
+    globalOptions: restoreMaaFWShellGlobalInputs(
+      next.globalOptions,
+      snapshot.value.globalOptions,
+      maskedGlobalInputs
+    ),
+  }
   selectFirst()
 }
 </script>
@@ -552,6 +562,7 @@ function onShellImported(next: MaaFWTaskSnapshot) {
                 v-model:value="addTaskPath"
                 :options="addTaskOptions"
                 :show-search="addTaskSearch"
+                :get-popup-container="resolvePluginPopupContainer"
                 :dropdown-menu-column-style="menuColumnStyle"
                 :placeholder="t('addTask')"
                 expand-trigger="hover"
@@ -589,6 +600,7 @@ function onShellImported(next: MaaFWTaskSnapshot) {
             <NoData v-else-if="!visibleOrder.length" :description="t('emptyQueue')" />
             <a-dropdown
               v-else
+              v-bind="dropdownPopup"
               :open="contextMenuOpen"
               :trigger="['contextmenu']"
               @open-change="(open: boolean) => contextMenuOpen = open && Boolean(contextTaskId)"
@@ -688,6 +700,7 @@ function onShellImported(next: MaaFWTaskSnapshot) {
 
     <AppModal
       v-model:open="renameOpen"
+      wrap-class-name="mas-plugin-mss_adapter"
       :title="t('renameTask')"
       size="sm"
       :ok-text="t('ok')"

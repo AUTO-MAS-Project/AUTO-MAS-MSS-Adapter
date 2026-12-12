@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { selectPopup } from '../../shared/popup'
 import { useOperationFeedback } from '../../shared/operationFeedback'
 import { panelTranslator } from '../../shared/translatePanel'
 import { computed, ref } from 'vue'
@@ -213,6 +214,7 @@ function nestedGroups(option: MaaFWOptionInfo) {
 
         <a-select
           v-else-if="isMaaFWChoiceOption(option)"
+          v-bind="selectPopup"
           :value="resolveMaaFWChoiceValue(option, values[option.name])"
           :disabled="disabled"
           style="width: 100%"

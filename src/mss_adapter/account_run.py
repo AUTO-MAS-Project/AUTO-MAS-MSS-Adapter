@@ -7,7 +7,7 @@
 由 ``manager.MSSManager`` 每个账号建一个、直接调 ``main_task``，收尾经 ``_run_final_task``。
 写法照通用 MFW 的账号流程（``MaaFW/tools/embedded/runner_task``）逐段对应，差别只在 MSS 自己的几步：
 
-- 建计划分三段，都包在 ``check`` 原来那个 shield 循环里（用户这时停止，照样等这一整段做完）：
+- 建计划分三段，都包在 ``check`` 的 ``wait_until_settled`` 里（用户这时停止，照样等这一整段做完）：
   工作线程里读 interface、展开任务快照（规则表是空表）、取计划表今天那一格、``arrange.mss_arrange_head``；
   回到事件循环，前半段说要查时才 ``await stella.has_running_official_activity()``（每次运行最多查一次，
   出错同样算「无法构建运行计划」）；再进工作线程 ``arrange.mss_arrange_tail``、按排好的队列建计划、周期过滤、
@@ -37,26 +37,25 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from auto_mas_core.adapters.script import begin_attempt, point
-from auto_mas_core.host.core import Notify, Publisher
+from auto_mas_core.host.core import Notify
 from auto_mas_core.host.core_notify_task_content import (
     NOTIFY_SCREENSHOT_LIMIT,
     prepare_screenshot_images,
     screenshot_entries,
 )
-from auto_mas_core.host.core_ws import protocol
 from auto_mas_core.host.models_emulator import DeviceBase, DeviceInfo
 from auto_mas_core.host.models_notification import LocalNotice
 from auto_mas_core.host.models_schema import (
     HistoryAttachmentInput,
     HistorySnapshotStatistic,
     HistoryWrite,
-    WSTaskNoticeData,
 )
 from auto_mas_core.host.models_task import LogRecord, ScriptItem, TaskExecuteBase
 from auto_mas_core.host.services import execute_script_task
 from auto_mas_core.host.task_emulator_core import close_emulator
 from auto_mas_core.host.utils import UTC4, get_logger, power
 from auto_mas_core.host.utils_common_process_scope import current_process_scope
+from auto_mas_core.services import wait_until_settled
 from maafw_adapter_kit.attempt_ledger import MaaFWAttemptLedger
 from maafw_adapter_kit.device_state import (
     MaaFWAdbDeviceState,
@@ -416,22 +415,9 @@ class MSSAccountRun(TaskExecuteBase):
                 # 后半段线程里调运行服务的同步操作（desktop_check）：解析器在这里于事件循环上取好，线程里
                 # 每次调用、每次重试都经它现取服务
                 thread_client = self._thread_client()
-                build_task = asyncio.create_task(
+                state = await wait_until_settled(
                     self._load_run_state(send_plan_log, thread_client)
                 )
-                try:
-                    state = await asyncio.shield(build_task)
-                except asyncio.CancelledError:
-                    while not build_task.done():
-                        try:
-                            await asyncio.shield(build_task)
-                        except asyncio.CancelledError:
-                            continue
-                        except Exception:
-                            break
-                    with suppress(Exception):
-                        build_task.result()
-                    raise
                 (
                     self.interface_model,
                     self.base_run_plan,
@@ -520,15 +506,11 @@ class MSSAccountRun(TaskExecuteBase):
             )
             # 项目被占用不逐个弹窗
             if self.cur_user_item.status == "异常" and not self.project_busy_skipped:
-                await Publisher.send(
-                    id=self.task_info.task_id,
-                    type=protocol.TASK_NOTICE,
-                    data=WSTaskNoticeData(
-                        level="error",
-                        message=(
-                            f"账号 {self.cur_user_item.name} 检查未通过: "
-                            f"{self.check_result}"
-                        ),
+                await self.send_notice(
+                    level="error",
+                    message=(
+                        f"账号 {self.cur_user_item.name} 检查未通过: "
+                        f"{self.check_result}"
                     ),
                 )
             if self.maintenance_skipped or self.project_busy_skipped:
@@ -658,11 +640,7 @@ class MSSAccountRun(TaskExecuteBase):
                     )
                 if self.cur_user_log is not None:
                     await self.cur_user_log.set_state(status=message)
-                await Publisher.send(
-                    id=self.task_info.task_id,
-                    type=protocol.TASK_NOTICE,
-                    data=WSTaskNoticeData(level="error", message=message),
-                )
+                await self.send_notice(level="error", message=message)
                 if not verdict.retry:
                     break
                 previous_failure = message
@@ -898,13 +876,9 @@ class MSSAccountRun(TaskExecuteBase):
         logger.exception(f"MaaFW 内置运行任务出现异常: {e}")
         await self._mark_user_crashed(e)
         try:
-            await Publisher.send(
-                id=self.task_info.task_id,
-                type=protocol.TASK_NOTICE,
-                data=WSTaskNoticeData(
-                    level="error",
-                    message=f"MaaFW 内置运行任务出现异常: {e}",
-                ),
+            await self.send_notice(
+                level="error",
+                message=f"MaaFW 内置运行任务出现异常: {e}",
             )
         except Exception:
             pass
@@ -940,7 +914,7 @@ class MSSAccountRun(TaskExecuteBase):
     ) -> tuple[MaaFWInterface, MaaFWRunPlan, MaaFWRunPlan, str | None]:
         """建这一轮的计划：工作线程（前半段）→ 事件循环（按需查一次活动排期）→ 工作线程（后半段）。
 
-        ``check`` 用原来那个 shield 循环等这整个协程：用户这时点停止，照样等它做完。``thread_client``
+        ``check`` 用 ``wait_until_settled`` 等待整个协程：用户这时点停止，照样等它做完。``thread_client``
         是给后半段工作线程调运行服务同步操作（``desktop_check``）用的客户端（:meth:`_thread_client`）。
         """
 
@@ -2099,13 +2073,9 @@ class MSSAccountRun(TaskExecuteBase):
         except Exception as exc:
             logger.opt(exception=True).warning(f"推送 MaaFW 统计信息时出现异常: {exc}")
             with suppress(Exception):
-                await Publisher.send(
-                    id=self.task_info.task_id,
-                    type=protocol.TASK_NOTICE,
-                    data=WSTaskNoticeData(
-                        level="error",
-                        message=f"推送 MaaFW 统计信息时出现异常: {exc}",
-                    ),
+                await self.send_notice(
+                    level="error",
+                    message=f"推送 MaaFW 统计信息时出现异常: {exc}",
                 )
 
     async def _send_success_notify(self) -> None:

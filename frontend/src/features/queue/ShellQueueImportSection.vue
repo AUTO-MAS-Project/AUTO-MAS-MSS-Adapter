@@ -8,6 +8,7 @@
 
   <AppModal
     v-model:open="modalOpen"
+    wrap-class-name="mas-plugin-mss_adapter"
     :title="t('configImport')"
     :ok-text="t('apply')"
     :cancel-text="t('cancel')"
@@ -76,6 +77,7 @@
       <a-spin :spinning="shellLoading" :class="{ 'queue-import-spin': shellLoading }">
         <a-select
           v-if="instances.length > 0"
+          v-bind="selectPopup"
           v-model:value="picked"
           class="shell-queue-import-select"
           :options="instanceOptions"
@@ -93,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+import { selectPopup } from '../../shared/popup'
 import type { PluginPanelContext } from '@auto-mas/host'
 import { useOperationFeedback } from '../../shared/operationFeedback'
 import { panelTranslator } from '../../shared/translatePanel'
@@ -116,7 +119,9 @@ const props = defineProps<{
   sourceContext: MaaFWQueueSourceContext
   replace: (source: ReturnType<typeof describeMaaFWQueueSource>) => Promise<boolean>
 }>()
-const emit = defineEmits<{ imported: [snapshot: MaaFWTaskSnapshot] }>()
+const emit = defineEmits<{
+  imported: [snapshot: MaaFWTaskSnapshot, maskedGlobalInputs: Record<string, string[]>]
+}>()
 
 type SourceKind = 'users' | 'shell'
 type UserQueue = { id: string; name: string; snapshot: MaaFWTaskSnapshot }
@@ -215,12 +220,16 @@ function apply() {
     }
     if (!((await panel.confirm({ message: t('confirmReplace') })).confirmed)) return
     const { data } = await requestEditor<{
-      data: { result: MaaFWShellInstanceImportItem; snapshot?: MaaFWTaskSnapshot }
+      data: {
+        result: MaaFWShellInstanceImportItem
+        snapshot?: MaaFWTaskSnapshot | null
+        maskedGlobalInputs: Record<string, string[]>
+      }
     }>(panel, 'POST', '/shell/apply', { instance: picked.value, path: pickedDir.value })
     if (!data.result.success || !data.snapshot) {
       throw new Error(data.result.error || t('shellFailed'))
     }
-    emit('imported', data.snapshot)
+    emit('imported', data.snapshot, data.maskedGlobalInputs)
     modalOpen.value = false
     panel.notify('success', t('shellImportDone', { count: data.result.importedTaskCount ?? 0 }))
     if (data.result.skipped?.length) {

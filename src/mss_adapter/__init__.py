@@ -9,19 +9,10 @@ MSS 托管跑本包自己的两层流程（``manager.MSSManager`` → ``account_
 不导入那三个包），判定、记账、通知正文等取专项共用库与两块解析库。规则常量与项目判据在 ``rules.py``，排队列的
 前后两段（活动探测前、后）在 ``arrange.py``。插件声明在 ``plugin.py``，执行外壳在 ``expander.py``，属主在
 ``owner.py``，服务槽在 ``services.py``，配置类在 ``config.py``。
-
-``PLUGIN`` 与 SRC 专项一样在导入期给出（加载器在 ``exec_module`` 里接住加载错误）。唯一的例外：进程里根本没有
-宿主（``app`` 这个顶层包不存在，例如离线工具或单元测试只用 ``rules`` / ``arrange``）时不导出 ``PLUGIN``，
-纯逻辑模块照样能导入；宿主里缺任何子模块（``app.xxx``）照常报错。
 """
 
-try:
-    from auto_mas_core import PLUGIN_API_VERSION
+from auto_mas_core import PLUGIN_API_VERSION
 
-    from .plugin import Plugin as PLUGIN
-except ModuleNotFoundError as _exc:
-    if _exc.name != "app":
-        raise
-    __all__: list[str] = []
-else:
-    __all__ = ["PLUGIN", "PLUGIN_API_VERSION"]
+from .plugin import Plugin as PLUGIN
+
+__all__ = ["PLUGIN", "PLUGIN_API_VERSION"]

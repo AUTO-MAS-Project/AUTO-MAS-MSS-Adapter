@@ -54,6 +54,7 @@ router.include_router(
 
 
 class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
+    _owner_registered = False
     script_type_key = "MSS"
     requires = REQUIRES
     wants = ()
@@ -69,7 +70,7 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
         prefetch_check=prefetch_check,
         supports_mod_avd=True,
         activity_game="stellasora",
-        desktop_session=_hooks.desktop_session,
+        desktop_session_check=_hooks.desktop_session_check,
         first_account_mode="wizard",
         restore_pools=RESTORE_POOLS,
     )
@@ -96,6 +97,7 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
                 owner_register_request(_owner.MSS_OWNER, _owner.OWNER_SERVICE),
             )
             reply.expect_ok()
+            self._owner_registered = True
             self._disconnect_config_signals = bind_config_signals(
                 Config.ScriptConfig,
                 MSSConfig,
@@ -104,27 +106,43 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
                 client=client,
             )
         except BaseException:
-            SLOT.unbind()
+            await self._release_bindings()
             raise
 
     async def on_disable(self) -> None:
-        """项目服务还在就注销属主；失败只记 warning。最后解开服务槽。"""
-        if disconnect := getattr(self, "_disconnect_config_signals", None):
-            disconnect()
-            self._disconnect_config_signals = None
+        await self._release_bindings()
+
+    async def on_fail_cleanup(self, during, lifecycle_context, exc) -> None:
+        # on_enable 成功后，宿主仍可能在登记类型或挂载路由时失败。
+        await self._release_bindings()
+
+    async def on_teardown(self) -> None:
+        # 退出时宿主不再调用 on_disable，已密封的项目服务自行清理属主。
+        await self._release_bindings()
+
+    async def _release_bindings(self) -> None:
+        if not SLOT.bound or SLOT.resolver() is not self.services:
+            return
         try:
+            if disconnect := getattr(self, "_disconnect_config_signals", None):
+                disconnect()
+                self._disconnect_config_signals = None
             # 项目服务已经不在就不用注销（同原来 services.get 拿不到时跳过）
-            if self.services.get(PROJECT_OWNER_UNREGISTER) is not None:
+            if (
+                self._owner_registered
+                and self.services.get(PROJECT_OWNER_UNREGISTER) is not None
+            ):
                 try:
                     reply = await client("on_disable").call_once(
                         PROJECT_OWNER_UNREGISTER,
                         owner_unregister_request(_owner.MSS_OWNER),
                     )
                     if reply.failed:
-                        logger.warning(f"MSS 专项注销托管属主失败：{reply.message}")
+                        logger.warning(f"MSS 专项注销属主失败：{reply.message}")
                 except Exception as exc:  # noqa: BLE001 - 停用不因注销失败中断
-                    logger.warning(f"MSS 专项注销托管属主失败：{exc}")
+                    logger.warning(f"MSS 专项注销属主失败：{exc}")
         finally:
+            self._owner_registered = False
             SLOT.unbind()
 
     async def teardown_blockers(self) -> list[str]:

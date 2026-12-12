@@ -27,7 +27,13 @@ from pathlib import Path as NativePath
 from typing import Annotated, Any, ClassVar, Literal, Self
 from uuid import UUID
 
-from auto_mas_core import PlanEntry, ScriptEntry, UserEntry, config_manager
+from auto_mas_core import (
+    DesktopSessionRunFields,
+    PlanEntry,
+    ScriptEntry,
+    UserEntry,
+    config_manager,
+)
 from auto_mas_core.host.config import (
     ConfigCollection,
     ConfigGroup,
@@ -54,14 +60,14 @@ from auto_mas_core.host.models_config_shared import (
     AccountRunFields,
     AccountRunStatusFields,
     AccountScriptHookFields,
-    _tag_last_status,
-    _tag_notes,
-    _tag_proxy,
-    _tag_remained_days,
     local_timezone,
     none_as,
     normalize_mss_plan_key,
     schema_model,
+    tag_last_status,
+    tag_notes,
+    tag_proxy,
+    tag_remained_days,
 )
 from auto_mas_core.host.utils import constants as _utils_constants
 from pydantic import Field
@@ -382,13 +388,13 @@ class MSSUserConfig(UserEntry):
         last_status = self.Data.LastProxyStatus
         tags.append(
             {
-                "text": f"上次：{_tag_last_status(last_status)}",
+                "text": f"上次：{tag_last_status(last_status)}",
                 "color": "red" if last_status == "失败" else "green",
             }
         )
-        tags.append(_tag_proxy(self, "任务"))
-        tags.append(_tag_remained_days(self))
-        tags.append(_tag_notes(self))
+        tags.append(tag_proxy(self, "任务"))
+        tags.append(tag_remained_days(self))
+        tags.append(tag_notes(self))
         return json.dumps(tags, ensure_ascii=False)
 
     @virtual_field("Info.Tag")
@@ -634,11 +640,7 @@ class MSSConfig(ScriptEntry):
 
     Info: InfoFields = Field(default_factory=InfoFields)
 
-    class RunFields(ConfigGroup):
-        ExecutionSession: Literal["main", "desktop"] = Field(
-            default="main", description="单独启动托管时使用的 Windows 会话"
-        )
-
+    class RunFields(DesktopSessionRunFields):
         DailyOnceTasks: JsonListString = Field(
             default_factory=lambda: "[ ]",
             description="每天正常完成一次后，当天剩余时间跳过的 MaaFW 任务名列表",

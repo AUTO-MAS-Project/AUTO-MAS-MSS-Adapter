@@ -18,7 +18,7 @@ MSS（MaaStellaSora / 星塔旅人）专项插件：MSS 托管、账号与 MSS �
 - 插件服务：`requires` 按 MFW 服务化方案写全三个专项共有的 70 个服务操作名（专项共用库的常量拼成），三块积木插件
   都要先启用。经服务调的都经 `services.SLOT`（插件启用时绑宿主给的解析器、停用时解，管理器、账号流程、钩子从槽里现取）。
 - 提供服务：属主服务 `maafw.owner.mss_adapter.v1.<操作>` 由专项共用库的 `ConfigOwner` 和 `OwnerServiceMixin` 实现，
-  启用时经项目服务 `maafw.project.v1.owner_register` 登记、停用时 `owner_unregister`（生命周期钩子里只试一次）。
+  启用时经项目服务 `maafw.project.v1.owner_register` 登记、停用时 `owner_unregister`。启用失败时撤销本实例的登记并断开信号订阅。
 - 项目就绪通知需要 `auto-mas-maafw-adapter-kit>=0.3.2,<0.4` 和 `auto-mas-maafw-project-update>=0.3.3`。其余发行包版本范围见 `pyproject.toml`。
 - 脚本类型键 `MSS`；只支持自动代理（`AUTO_PROXY`）；计划表类型 `MSSPlanConfig`；活动标识 `stellasora`。
 
@@ -41,16 +41,17 @@ MSS（MaaStellaSora / 星塔旅人）专项插件：MSS 托管、账号与 MSS �
 
 ## 托管配置与宿主声明
 
-0.3.4 需要配套宿主提供 `auto-mas-core>=5.10.0b2,<6`。导入插件时会检查配置集合信号的复制来源。
+0.3.4 需要配套宿主提供 `auto-mas-core==5.10.0b2.dev3`。导入插件时会检查配置集合信号的复制来源。
 
 | 入口 | 行为 |
 | --- | --- |
 | `MSSUserConfig.update()` | 保存任务快照前同步全局选项并加密密码字段。 |
-| 账号新增、旧托管加载、项目就绪 | 按项目默认任务补齐空队列。 |
+| 账号新增、旧托管加载、项目就绪 | 按项目默认任务补齐空队列，保留用户手动编辑的队列。 |
+| 外壳队列导入 | 读取保存后的账号快照，隐藏密码和旧密文，标记需要保留的全局输入。 |
 | 托管集合 `add` | 复制托管时关闭目标的开发者模式，提交后从来源载荷建立目标视图并登记属主。 |
 | 托管集合 `remove` | 提交后清理本托管的视图并核对运行池。 |
 | 游戏字段定义与校验 | 所选控制器是 Adb 时只能绑模拟器，其余只能绑客户端；判断不了时不收窄 |
-| `decl.desktop_session` | 运行时会选的控制器是 Win32 才能进桌面分身 |
+| `decl.desktop_session_check` | 宿主可在线程中读取项目视图，仅允许选用 Win32 控制器的托管进入桌面分身。 |
 | `teardown_blockers` | 还有 MSS 托管在跑时拒绝停用、重载、卸载 |
 
 外壳把管理器记下的「跳过」（项目正在切换 / 更新 / 被占用，或全员因停服维护跳过）和运行前检查没过的「异常」交给
