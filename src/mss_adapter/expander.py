@@ -5,8 +5,7 @@
 """MSS 托管的执行入口（L3 外壳）。
 
 0.1.0 不重写执行树：L2 拿到托管 X 锁、建好本外壳后，``main_task`` 把整轮交给沿用的脚本级管理器
-``manager.MSSManager``（构造时告诉它宿主已持锁）。旧路径里 L2 给管理器的 ``history`` / ``context`` /
-``maintenance`` / ``_manager_controls_users`` 在这里补上（宿主 ``app/task/script_expander.py`` 的旧工厂分支）。
+``manager.MSSManager``（构造时告诉它宿主已持锁）。沿用 L1 生成的账号节点，并经 L3 上报准入。
 """
 
 from __future__ import annotations
@@ -38,13 +37,13 @@ class MSSExpander(UserExpander):
         self._entered = True
         from .manager import MSSManager  # 规则 L：函数内导入
 
-        manager = MSSManager(self.script_info, host_locked_config=self.script_config)
+        manager = MSSManager(
+            self.script_info, host_locked_config=self.script_config, expander=self
+        )
         manager.history = self.history
         manager.context = self.context
         manager.device = self.device
         manager._parent_device = self.device
-        # L2 收尾时复位（app/task/script_expander.py 的 finally）
-        self.script_info._manager_controls_users = True
         _RUNNING.add(id(self))
         try:
             await manager._execute_task()

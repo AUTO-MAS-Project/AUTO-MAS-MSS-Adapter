@@ -1,5 +1,6 @@
 // 面板脚本与项目图片 API 由同一个宿主后端提供。
-const backend = (document.currentScript as HTMLScriptElement).src
+const panelScript = document.currentScript as HTMLScriptElement | null
+const backend = panelScript?.src || document.baseURI
 
 export function queueImageUrl(rawPath: string | null | undefined, root: string) {
   const path = rawPath?.trim()
@@ -11,7 +12,7 @@ export function queueImageUrl(rawPath: string | null | undefined, root: string) 
     .replace(/^\/+/, '').replace(/^\.\/+/, '')
   if (!relative || relative.includes(':') || relative.split('/').includes('..')) return ''
 
-  const url = new URL('/api/scripts/maafw/asset', backend)
+  const url = new URL('/api/plugin/maafw_project_update/maafw/asset', backend)
   url.search = new URLSearchParams({ root, path: relative }).toString()
   return url.href
 }

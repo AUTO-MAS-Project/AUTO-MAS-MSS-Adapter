@@ -17,8 +17,8 @@ MSS（MaaStellaSora / 星塔旅人）专项插件：MSS 托管、账号与 MSS �
 - `requires` 通过专项共用库声明服务依赖，三个服务插件
   都要先启用。经服务调的都经 `services.SLOT`（插件启用时绑宿主给的解析器、停用时解，管理器、账号流程、钩子从槽里现取）。
 - 提供服务：属主服务 `maafw.owner.mss_adapter.v1.<操作>` 由专项共用库的 `ConfigOwner` 和 `OwnerServiceMixin` 实现，
-  启用时经项目服务 `maafw.project.v1.owner_register` 登记、停用时 `owner_unregister`。启用失败时撤销本实例的登记并断开信号订阅。
-- 项目就绪通知需要 `auto-mas-maafw-adapter-kit>=0.3.2,<0.4` 和 `auto-mas-maafw-project-update>=0.3.3`。其余发行包版本范围见 `pyproject.toml`。
+  宿主按插件生命周期登记和撤销属主服务。专项在启用失败、停用或退出时断开信号订阅。
+- 项目就绪通知需要 `auto-mas-maafw-adapter-kit>=0.4.0,<0.5` 和 `auto-mas-maafw-project-update>=0.4.0,<0.5`。其余发行包版本范围见 `pyproject.toml`。
 - 脚本类型键 `MSS`；只支持自动代理（`AUTO_PROXY`）；计划表类型 `MSSPlanConfig`；活动标识 `stellasora`。
 
 本地联调：把本仓库目录联接到联调宿主树的 `plugins\mss_adapter`，宿主启动时发现并加载（做法见开工文档 §6）。
@@ -40,7 +40,7 @@ MSS（MaaStellaSora / 星塔旅人）专项插件：MSS 托管、账号与 MSS �
 
 ## 托管配置与宿主声明
 
-0.3.4 需要配套宿主提供 `auto-mas-core==5.10.0b2.dev3`。导入插件时会检查配置集合信号的复制来源。
+0.4.0 需要配套宿主提供 `auto-mas-core==5.10.0b2.dev2`。导入插件时会检查配置集合信号的复制来源。
 
 | 入口 | 行为 |
 | --- | --- |

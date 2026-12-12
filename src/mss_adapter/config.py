@@ -19,7 +19,6 @@
 from __future__ import annotations
 
 import calendar
-import json
 import warnings
 from copy import deepcopy
 from datetime import datetime
@@ -28,6 +27,7 @@ from typing import Annotated, Any, ClassVar, Literal, Self
 from uuid import UUID
 
 from auto_mas_core import (
+    Config,
     DesktopSessionRunFields,
     PlanEntry,
     ScriptEntry,
@@ -64,12 +64,9 @@ from auto_mas_core.host.models_config_shared import (
     none_as,
     normalize_mss_plan_key,
     schema_model,
-    tag_last_status,
-    tag_notes,
-    tag_proxy,
-    tag_remained_days,
 )
 from auto_mas_core.host.utils import constants as _utils_constants
+from maafw_adapter_kit.account_tags import account_tags
 from pydantic import Field
 
 # SDK 基类上有同名的嵌套元数据类（``UserEntry.Info`` 等），业务分组 ``Info`` / ``Notify`` 的字段名与序列化键
@@ -273,6 +270,19 @@ class MSSPlanConfig(WeeklyKeyPlan):
 # ---------------------------------------------------------------------------
 
 
+def _plan_reference_types() -> tuple[type[PlanEntry], ...]:
+    """热重载先重建托管和账号，随后才替换计划表。过渡期间仍须认出已登记的 MSS 计划类。"""
+    registered = Config.PlanConfig.entry_types.get(MSSPlanConfig.__name__)
+    if (
+        registered is not None
+        and registered is not MSSPlanConfig
+        and registered.__module__ == MSSPlanConfig.__module__
+        and issubclass(registered, PlanEntry)
+    ):
+        return MSSPlanConfig, registered
+    return (MSSPlanConfig,)
+
+
 class MSSUserConfig(UserEntry):
     """MSS（MaaStellaSora / 星塔旅人）账号配置：MaaFW 账号配置再加一项计划表引用。
 
@@ -334,7 +344,7 @@ class MSSUserConfig(UserEntry):
                 "PlanConfig",
                 default="Fixed",
                 allow_values=("Fixed",),
-                entry_types=(MSSPlanConfig,),
+                entry_types=_plan_reference_types(),
                 display_field="Info.Name",
             ),
         ] = Field(
@@ -384,18 +394,13 @@ class MSSUserConfig(UserEntry):
 
     def getTags(self) -> str:
         """生成 MaaFW 账号标签列表"""
-        tags = []
-        last_status = self.Data.LastProxyStatus
-        tags.append(
-            {
-                "text": f"上次：{tag_last_status(last_status)}",
-                "color": "red" if last_status == "失败" else "green",
-            }
+        return account_tags(
+            last_status=self.Data.LastProxyStatus,
+            last_proxy_date=self.Data.LastProxyDate,
+            proxy_times=self.Data.ProxyTimes,
+            remained_day=self.Info.RemainedDay,
+            notes=self.Info.Notes,
         )
-        tags.append(tag_proxy(self, "任务"))
-        tags.append(tag_remained_days(self))
-        tags.append(tag_notes(self))
-        return json.dumps(tags, ensure_ascii=False)
 
     @virtual_field("Info.Tag")
     def compute_Info_Tag(self):
