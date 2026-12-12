@@ -27,6 +27,7 @@ from typing import Annotated, Any, ClassVar, Literal, Self
 from uuid import UUID
 
 from auto_mas_core import (
+    Config,
     DesktopSessionRunFields,
     PlanEntry,
     ScriptEntry,
@@ -269,6 +270,19 @@ class MSSPlanConfig(WeeklyKeyPlan):
 # ---------------------------------------------------------------------------
 
 
+def _plan_reference_types() -> tuple[type[PlanEntry], ...]:
+    """热重载先重建托管和账号，随后才替换计划表。过渡期间仍须认出已登记的 MSS 计划类。"""
+    registered = Config.PlanConfig.entry_types.get(MSSPlanConfig.__name__)
+    if (
+        registered is not None
+        and registered is not MSSPlanConfig
+        and registered.__module__ == MSSPlanConfig.__module__
+        and issubclass(registered, PlanEntry)
+    ):
+        return MSSPlanConfig, registered
+    return (MSSPlanConfig,)
+
+
 class MSSUserConfig(UserEntry):
     """MSS（MaaStellaSora / 星塔旅人）账号配置：MaaFW 账号配置再加一项计划表引用。
 
@@ -330,7 +344,7 @@ class MSSUserConfig(UserEntry):
                 "PlanConfig",
                 default="Fixed",
                 allow_values=("Fixed",),
-                entry_types=(MSSPlanConfig,),
+                entry_types=_plan_reference_types(),
                 display_field="Info.Name",
             ),
         ] = Field(
