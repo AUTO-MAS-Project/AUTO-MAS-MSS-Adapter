@@ -156,6 +156,7 @@ class MSSManager(NotificationTaskBase):
         self.script_config: Any = None
         self.user_config: Any = None
         self.runnable_user_uids: list[uuid.UUID] = []
+        self._runnable_owners: dict[uuid.UUID, Any] = {}
         self.emulator_manager: DeviceBase | None = None
         self._device_provider = device_provider
         self._parent_device = None
@@ -306,11 +307,13 @@ class MSSManager(NotificationTaskBase):
         self.user_config = user_config
 
         # 只跑「已启用且剩余天数未耗尽」的用户；单独运行指定了用户时只保留该账号。
-        self.runnable_user_uids = [
-            uid
+        # 保存初筛时的对象身份，同一 ID 的替换账号只能从下一轮开始执行。
+        self._runnable_owners = {
+            uid: cfg
             for uid, cfg in config_view.user_items(user_config)
             if config_view.runnable(cfg) and self.task_info.is_target_user(str(uid))
-        ]
+        }
+        self.runnable_user_uids = list(self._runnable_owners)
         if not self.runnable_user_uids:
             return "MFW 没有可运行的账号，请在账号管理页添加并启用至少一个账号"
 
@@ -598,11 +601,19 @@ class MSSManager(NotificationTaskBase):
         # AutoProxy 的实际账号列表在这里加载。
         assert self.user_config is not None
         assert self.script_config is not None
+        # 调用方也可以直接指定本轮账号列表。展示和额度预检都使用同一份快照。
+        if not self._runnable_owners:
+            self._runnable_owners = {
+                uid: owner
+                for uid in self.runnable_user_uids
+                if (owner := self.user_config.get(uid)) is not None
+            }
+            self.runnable_user_uids = list(self._runnable_owners)
         await self.script_info.set_users(
             [
                 UserItem(
                     user_id=str(uid),
-                    name=config_view.user_name(self.user_config[uid]),
+                    name=config_view.user_name(self._runnable_owners[uid]),
                     status="等待",
                 )
                 for uid in self.runnable_user_uids
@@ -633,7 +644,7 @@ class MSSManager(NotificationTaskBase):
         today = proxy_today()
         if all(
             config_view.proxy_times_used_up(
-                self.user_config[uid], self.script_config, today
+                self._runnable_owners[uid], self.script_config, today
             )
             for uid in self.runnable_user_uids
         ):
@@ -654,17 +665,6 @@ class MSSManager(NotificationTaskBase):
         for index in range(len(self.runnable_user_uids)):
             await self.script_info.set_current_index(index)
             user_id = self.runnable_user_uids[index]
-            # 物化前归档本账号 MAS 字段侧车（失败只记日志不阻断任务）
-            try:
-                archive_mas_runtime_backup(
-                    self.script_info.script_id,
-                    str(user_id),
-                    overlay=config_view.overlay_values(self.user_config[user_id]),
-                )
-            except Exception:
-                logger.opt(exception=True).warning(
-                    "MaaFW 运行前字段侧车归档失败，已跳过（不阻断任务）"
-                )
             # 按账号选定游戏会话，包住该账号的全部尝试与收尾（关游戏、关模拟器都在
             # _finalize_inner_task 里），账号另绑的目标跑完当场交回。
             try:
@@ -675,6 +675,19 @@ class MSSManager(NotificationTaskBase):
                     raise
                 if not selected:
                     continue
+                # 物化前归档本账号 MAS 字段侧车（失败只记日志不阻断任务）
+                try:
+                    archive_mas_runtime_backup(
+                        self.script_info.script_id,
+                        str(user_id),
+                        overlay=config_view.overlay_values(
+                            self._runnable_owners[user_id]
+                        ),
+                    )
+                except Exception:
+                    logger.opt(exception=True).warning(
+                        "MaaFW 运行前字段侧车归档失败，已跳过（不阻断任务）"
+                    )
                 route = await self._runtime_pool_route()
                 self.inner_task = self._build_inner_task(route)
                 self._inner_finalized = False
@@ -712,14 +725,26 @@ class MSSManager(NotificationTaskBase):
         from auto_mas_core.host.models_schema import HistoryWrite
 
         assert self.user_config is not None
-        owner = self.user_config[user_id]
-        self._account_owner = owner
         self.device = None
         self.emulator_manager = None
         try:
-            while self._account_ticket is None:
-                if self.user_config.get(user_id) is not owner:
-                    raise ValueError("账号配置已删除或替换")
+            owner = self._runnable_owners.get(user_id)
+            while True:
+                # 加锁会让出执行权，拿到锁的那一轮也要复核，再申请设备和归档。
+                if (
+                    owner is None
+                    or self.user_config.get(user_id) is not owner
+                    or not config_view.runnable(owner)
+                ):
+                    item = self.script_info.user_list[index]
+                    reason = "账号已删除、替换、停用或剩余天数已用尽"
+                    await item.set_state(status="跳过")
+                    self._user_report_lines[item.user_id] = reason
+                    await self.script_info.set_log(f"跳过账号 {item.name}：{reason}")
+                    return False
+                if self._account_ticket is not None:
+                    break
+                self._account_owner = owner
                 self._account_ticket = await owner.try_lock_x(cascade=True)
                 if self._account_ticket is None:
                     await self.script_info.set_log("等待账号配置锁")
