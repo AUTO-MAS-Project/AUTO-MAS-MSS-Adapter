@@ -30,7 +30,9 @@ from .restore import RESTORE_POOLS
 from .services import PLUGIN_ID, REQUIRES, SLOT, client
 
 # 宿主还内置 MSS 时，同名类型会冲突（add_type 直接抛错）：拒绝加载，提示换到让位分支。
-_builtin = Config.ScriptConfig.entry_types.get("MSSConfig")
+_builtin = (
+    getattr(getattr(Config, "ScriptConfig", None), "entry_types", None) or {}
+).get("MSSConfig")
 if _builtin is not None and _builtin.__module__.startswith("app."):
     raise ImportError("当前 AUTO-MAS 仍内置 MFW / M9A / MSS，请换到让位分支")
 
