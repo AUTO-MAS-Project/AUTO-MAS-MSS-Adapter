@@ -24,7 +24,7 @@ from __future__ import annotations
 import inspect
 import json
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -118,13 +118,13 @@ def user_collection(script: Any) -> Any:
 def user_items(users: Any) -> list[tuple[uuid.UUID, Any]]:
     """账号集合里的全部账号：``[(账号 uid, 账号配置), ...]``，按配置里的顺序。"""
 
-    return list(users.data.items())
+    return list(user_entries(users).items())
 
 
 def user_entries(users: Any) -> Any:
     """账号集合底下的 uid → 账号配置映射（交给账号流程按 uid 取自己的账号）。"""
 
-    return users.data
+    return users if isinstance(users, Mapping) else users.data
 
 
 def project_root(script_id: str, script: Any) -> Path:
