@@ -201,7 +201,7 @@
   "plugins.mss_adapter.config.Update.PackageMode.options.full": "Voll",
   "plugins.mss_adapter.config.Update.AutoUpdateMode.label": "Automatischer Aktualisierungstermin",
   "plugins.mss_adapter.config.Update.AutoUpdateMode.options.Off": "Aus",
-  "plugins.mss_adapter.config.Update.AutoUpdateMode.options.BeforeRun": "Vor dem Auslaufen",
+  "plugins.mss_adapter.config.Update.AutoUpdateMode.options.BeforeRun": "Vor jedem Durchlauf",
   "plugins.mss_adapter.config.Update.AutoUpdateMode.options.AfterRun": "Nachläufe (Vermächtnis)",
   "plugins.mss_adapter.config.Update.Channel.label": "Kanal freigeben",
   "plugins.mss_adapter.config.Update.Channel.options.stable": "Stabil",

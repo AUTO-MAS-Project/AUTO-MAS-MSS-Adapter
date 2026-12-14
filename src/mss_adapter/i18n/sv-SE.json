@@ -1,5 +1,5 @@
 {
-  "plugins.mss_adapter.panel.accountId": "Kontokonto",
+  "plugins.mss_adapter.panel.accountId": "Konto",
   "plugins.mss_adapter.panel.localAccountPlaceholder": "För lokal referens endast...",
   "plugins.mss_adapter.panel.queueConfiguration": "Konfigurera uppgiftskön",
   "plugins.mss_adapter.panel.taskConfiguration": "Uppgiftsinställningar",
@@ -201,7 +201,7 @@
   "plugins.mss_adapter.config.Update.PackageMode.options.full": "Fullständigt fullkomlig",
   "plugins.mss_adapter.config.Update.AutoUpdateMode.label": "Automatisk uppdateringstid",
   "plugins.mss_adapter.config.Update.AutoUpdateMode.options.Off": "Av",
-  "plugins.mss_adapter.config.Update.AutoUpdateMode.options.BeforeRun": "Innan springs",
+  "plugins.mss_adapter.config.Update.AutoUpdateMode.options.BeforeRun": "Före varje körning",
   "plugins.mss_adapter.config.Update.AutoUpdateMode.options.AfterRun": "Efter körningar (legacy)",
   "plugins.mss_adapter.config.Update.Channel.label": "Släpp kanal",
   "plugins.mss_adapter.config.Update.Channel.options.stable": "Stabilt",
