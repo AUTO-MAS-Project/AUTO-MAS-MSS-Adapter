@@ -140,7 +140,7 @@
   "plugins.mss_adapter.panel.confirmRemoveTemplate": "Ta bort denna kömall?",
   "plugins.mss_adapter.panel.invalidTemplateName": "Ange ett oanvändt mallnamn",
   "plugins.mss_adapter.panel.otherUsers": "Andra konton i detta skript",
-  "plugins.mss_adapter.panel.loadUsers": "Load account köer",
+  "plugins.mss_adapter.panel.loadUsers": "Läs in kontonas uppgiftsköer",
   "plugins.mss_adapter.panel.noOtherUsers": "Inga andra konton",
   "plugins.mss_adapter.panel.confirmReplace": "Ersätt den aktuella uppgiftsköen med det här valet?",
   "plugins.mss_adapter.panel.emptySource": "Inga kompatibla uppgifter att importera",
