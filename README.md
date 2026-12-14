@@ -1,5 +1,5 @@
 <!-- auto-mas:i18n
-{"display_name_i18n":{"zh_TW":"MSS 專項","zh_CN":"MSS 专项","en":"MSS Adapter","ja":"MSS アダプター"},"description_i18n":{"zh_TW":"用 MaaStellaSora 跑《星塔旅人》日常。","zh_CN":"用 MaaStellaSora 跑《星塔旅人》日常。","en":"Run Stella Sora dailies with MaaStellaSora.","ja":"MaaStellaSora で『ステラソラ』のデイリーを実行します。"},"tags_i18n":{"zh_TW":["星塔旅人","腳本轉接"],"zh_CN":["星塔旅人","脚本适配"],"en":["Stella Sora","Script adapter"],"ja":["ステラソラ","スクリプト"]}}
+{"display_name_i18n":{"de_DE":"MSS-Adapter","sv_SE":"MSS-adapter","zh_TW":"MSS 專項","zh_CN":"MSS 专项","en":"MSS Adapter","ja":"MSS アダプター"},"description_i18n":{"de_DE":"Tägliche Aufgaben in Stella Sora mit MaaStellaSora ausführen.","sv_SE":"Kör dagliga uppgifter i Stella Sora med MaaStellaSora.","zh_TW":"用 MaaStellaSora 跑《星塔旅人》日常。","zh_CN":"用 MaaStellaSora 跑《星塔旅人》日常。","en":"Run Stella Sora dailies with MaaStellaSora.","ja":"MaaStellaSora で『ステラソラ』のデイリーを実行します。"},"tags_i18n":{"de_DE":["Stella Sora", "Skriptadapter"],"sv_SE":["Stella Sora", "Skriptadapter"],"zh_TW":["星塔旅人","腳本轉接"],"zh_CN":["星塔旅人","脚本适配"],"en":["Stella Sora","Script adapter"],"ja":["ステラソラ","スクリプト"]}}
 -->
 
 # AUTO-MAS MSS Adapter
