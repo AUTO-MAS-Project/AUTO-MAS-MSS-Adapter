@@ -60,7 +60,7 @@ class Plugin(OwnerServiceMixin, ScriptAdapterPlugin):
         prefetch_check=prefetch_check,
         supports_mod_avd=True,
         activity_game="stellasora",
-        desktop_session_check=_hooks.desktop_session_check,
+        execution_session_check=_hooks.execution_session_check,
         first_account_mode="wizard",
         restore_pools=RESTORE_POOLS,
     )

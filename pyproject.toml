@@ -19,7 +19,7 @@ keywords = [
 # 配置订阅和账号保存分别使用宿主的集合信号与显式补丁接口。
 # 原生面板使用 beta.2 宿主注入的 usePanel。
 dependencies = [
-  "auto-mas-core==5.10.0b2.dev2",
+  "auto-mas-core==5.10.0b2.dev3",
   "auto-mas-maafw-interface>=0.3.2,<0.4",
   "auto-mas-maafw-native>=0.3.1,<0.4",
   "auto-mas-maafw-adapter-kit>=0.4.0,<0.5",
