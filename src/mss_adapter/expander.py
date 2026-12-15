@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import uuid
+from contextlib import AsyncExitStack
 from typing import Any
 
 from auto_mas_core import TaskMode, UserExpander
@@ -46,7 +48,13 @@ class MSSExpander(UserExpander):
         manager._parent_device = self.device
         _RUNNING.add(id(self))
         try:
-            await manager._execute_task()
+            async with AsyncExitStack() as leases:
+                if self.account_group_scope is not None:
+                    entries = await leases.enter_async_context(
+                        self.account_group_scope(tuple(self.script_info.user_list))
+                    )
+                    manager._leased_entries = {uuid.UUID(str(uid)): owner for uid, owner in entries.items()}
+                await manager._execute_task()
             error = manager.execution.error
             if (
                 error is not None

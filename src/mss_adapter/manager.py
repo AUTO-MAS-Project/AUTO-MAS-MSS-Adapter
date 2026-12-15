@@ -230,7 +230,7 @@ class MSSManager(NotificationTaskBase):
             return "MFW 托管 ID 无效，请刷新后重试"
 
         try:
-            script_config = config_view.lookup_script(script_uid)
+            script_config = (self._host_locked_config if self._host_locked_config is not None else config_view.lookup_script(script_uid))
         except (KeyError, ValueError):
             return "MFW 托管配置不存在，请刷新后重试"
 
@@ -310,7 +310,9 @@ class MSSManager(NotificationTaskBase):
             return problem
         assert self._project_lease is not None
         project_root = Path(str(self._project_lease["view_path"]))
-        user_config = config_view.user_collection(script_config)
+        user_config = getattr(self, "_leased_entries", None)
+        if user_config is None:
+            user_config = config_view.user_collection(script_config)
         self.user_config = user_config
 
         if self._expander is None:
@@ -598,6 +600,16 @@ class MSSManager(NotificationTaskBase):
     # ------------------------------------------------------------------
 
     def _snapshot_runnable_users(self) -> None:
+        leased = getattr(self, "_leased_entries", None)
+        if leased is not None:
+            self._runnable_owners = {
+                uuid.UUID(item.user_id): leased[uuid.UUID(item.user_id)]
+                for item in self.script_info.user_list
+                if uuid.UUID(item.user_id) in leased
+                and self._expander.can_run_user(leased[uuid.UUID(item.user_id)])
+            }
+            self.runnable_user_uids = list(self._runnable_owners)
+            return
         assert self.user_config is not None
         if self._expander is not None:
             # L1 选定账号并固定顺序、运行参数和身份。不能按现在的配置重建名单。
@@ -622,7 +634,7 @@ class MSSManager(NotificationTaskBase):
 
     def _current_owner(self, uid: uuid.UUID) -> Any | None:
         assert self.user_config is not None
-        owner = self.user_config.get(uid)
+        owner = getattr(self, "_leased_entries", self.user_config).get(uid)
         if owner is None or owner is not self._runnable_owners.get(uid):
             return None
         return owner if config_view.runnable(owner) else None
@@ -773,7 +785,6 @@ class MSSManager(NotificationTaskBase):
 
     async def _select_account_game(self, index: int, user_id: uuid.UUID) -> bool:
         from auto_mas_core.devices.task import acquire_configured_device
-        from auto_mas_core.host.core import History
         from auto_mas_core.host.models_schema import HistoryWrite
 
         assert self.user_config is not None
@@ -790,6 +801,10 @@ class MSSManager(NotificationTaskBase):
                     self._user_report_lines[item.user_id] = reason
                     await self.script_info.set_log(f"跳过账号 {item.name}：{reason}")
                     return False
+                if getattr(self, "_leased_entries", None) is not None:
+                    self._account_admitted = True
+                    self._expander.report_account_admission(True)
+                    break
                 if self._account_ticket is not None:
                     self._account_admitted = True
                     if self._expander is not None:
@@ -819,15 +834,21 @@ class MSSManager(NotificationTaskBase):
             await self._fail_account_game(index, user_id, str(error))
             user = self.script_info.user_list[index]
             try:
-                await History.record(
-                    HistoryWrite(
-                        time=datetime.now().astimezone(),
-                        username=user.info.name,
-                        script_name=self.script_info.info.name,
-                        status="error",
-                        message=f"账号游戏资源准备失败，未进入 MFW 执行：{error}",
-                        logs=self.script_info.current.log + str(error),
-                    )
+                await self.history.save_user_history(
+                    [
+                        HistoryWrite(
+                            time=datetime.now().astimezone(),
+                            username=user.info.name,
+                            script_name=self.script_info.info.name,
+                            status="error",
+                            message=f"账号游戏资源准备失败，未进入 MFW 执行：{error}",
+                            logs=self.script_info.current.log + str(error),
+                        )
+                    ],
+                    script=self.script_info,
+                    user=user,
+                    log_warning=logger.warning,
+                    collect_attachments=False,
                 )
             except Exception as failure:
                 logger.warning(f"资源准备失败历史保存失败：{failure}")

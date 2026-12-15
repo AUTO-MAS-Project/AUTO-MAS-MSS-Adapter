@@ -223,14 +223,6 @@ def _format_maafw() -> Any:
     return module
 
 
-def _desktop_process_target() -> Any:
-    """宿主的桌面分身进程目标（``ContextVar``，经 SDK 出口）：用到时现取。"""
-
-    from auto_mas_core.host.utils_common_process_session import desktop_process_target
-
-    return desktop_process_target
-
-
 class MSSAccountRun(TaskExecuteBase):
     """MSS 一个账号这一轮的 AutoProxy 运行。"""
 
@@ -1053,7 +1045,7 @@ class MSSAccountRun(TaskExecuteBase):
 
         game_path_error: str | None = None
         if (
-            _desktop_process_target().get() is not None
+            self.script_info.info.execution_session.kind != "main"
             and run_plan.controllerType != "Win32"
         ):
             raise ValueError("MaaFW 桌面分身仅支持 Win32 控制器")
@@ -1780,7 +1772,6 @@ class MSSAccountRun(TaskExecuteBase):
 
         reason = await workstation_lock_reason(
             self.run_plan.controllerType if self.run_plan is not None else None,
-            _desktop_process_target().get(),
         )
         if reason is not None:
             raise MaaFWWorkstationLocked(WORKSTATION_LOCKED_MESSAGE)
