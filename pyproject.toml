@@ -29,11 +29,11 @@ dependencies = [
 ]
 
 [project.urls]
-Changelog = "https://github.com/AUTO-MAS-Project/AUTO-MAS-MSS-Adapter/blob/master/CHANGELOG.md"
-Documentation = "https://github.com/AUTO-MAS-Project/AUTO-MAS-MSS-Adapter/blob/master/README.md"
+Changelog = "https://github.com/AUTO-MAS-Project/auto-mas-plugin-script-mss/blob/master/CHANGELOG.md"
+Documentation = "https://github.com/AUTO-MAS-Project/auto-mas-plugin-script-mss/blob/master/README.md"
 Homepage = "https://auto-mas.top"
-Repository = "https://github.com/AUTO-MAS-Project/AUTO-MAS-MSS-Adapter"
-Issues = "https://github.com/AUTO-MAS-Project/AUTO-MAS-MSS-Adapter/issues"
+Repository = "https://github.com/AUTO-MAS-Project/auto-mas-plugin-script-mss"
+Issues = "https://github.com/AUTO-MAS-Project/auto-mas-plugin-script-mss/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

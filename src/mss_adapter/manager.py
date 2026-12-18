@@ -230,7 +230,11 @@ class MSSManager(NotificationTaskBase):
             return "MFW 托管 ID 无效，请刷新后重试"
 
         try:
-            script_config = (self._host_locked_config if self._host_locked_config is not None else config_view.lookup_script(script_uid))
+            script_config = (
+                self._host_locked_config
+                if self._host_locked_config is not None
+                else config_view.lookup_script(script_uid)
+            )
         except (KeyError, ValueError):
             return "MFW 托管配置不存在，请刷新后重试"
 
